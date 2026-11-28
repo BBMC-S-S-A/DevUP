@@ -51,9 +51,18 @@ export type IdentidadGoogle = {
  * que no es imprescindible, pero cierra el hueco de que un código interceptado
  * se pueda canjear sin conocer también el verificador.
  */
-export type TransitoGoogle = { estado: string; verificador: string; invitacion?: string };
+export type TransitoGoogle = {
+  estado: string;
+  verificador: string;
+  invitacion?: string;
+  /** Solo si el viaje lo empezó DevUp de escritorio: a qué puerto local volver y con qué reto PKCE. */
+  escritorio?: { puerto: number; reto: string };
+};
 
-export function comenzar(invitacion?: string): { url: string; transito: TransitoGoogle } {
+export function comenzar(
+  invitacion?: string,
+  escritorio?: TransitoGoogle["escritorio"],
+): { url: string; transito: TransitoGoogle } {
   const estado = randomBytes(24).toString("base64url");
   const verificador = randomBytes(32).toString("base64url");
   const reto = createHash("sha256").update(verificador).digest("base64url");
@@ -71,7 +80,7 @@ export function comenzar(invitacion?: string): { url: string; transito: Transito
   // diario.
   url.searchParams.set("prompt", "select_account");
 
-  return { url: url.toString(), transito: { estado, verificador, invitacion } };
+  return { url: url.toString(), transito: { estado, verificador, invitacion, escritorio } };
 }
 
 export async function canjear(codigo: string, verificador: string): Promise<IdentidadGoogle> {

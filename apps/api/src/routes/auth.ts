@@ -13,6 +13,13 @@ import {
   comenzar,
   googleConfigurado,
 } from "../auth/google.js";
+import {
+  canjearParaEscritorio,
+  guardarParaEscritorio,
+  puertoValido,
+  retoValido,
+  urlDeVuelta,
+} from "../auth/escritorio.js";
 import { burnTime, hashPassword, verifyPassword } from "../auth/password.js";
 import {
   hashRefreshToken,
@@ -426,8 +433,16 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       reply.redirect(`${env.APP_BASE_URL}/login?error=${encodeURIComponent(motivo)}`);
 
     app.get("/auth/google", limiteEstricto, async (request, reply) => {
-      const invitacion = (request.query as { invite?: string }).invite;
-      const { url, transito } = comenzar(invitacion);
+      const q = request.query as { invite?: string; escritorio?: string; reto?: string };
+      // DevUp de escritorio: los dos van juntos o no va ninguno.
+      let escritorio: { puerto: number; reto: string } | undefined;
+      if (q.escritorio !== undefined || q.reto !== undefined) {
+        const puerto = puertoValido(q.escritorio);
+        const reto = retoValido(q.reto);
+        if (!puerto || !reto) return volverAlLogin(reply, "la app de escritorio pidió una entrada no válida");
+        escritorio = { puerto, reto };
+      }
+      const { url, transito } = comenzar(q.invite, escritorio);
 
       void reply.setCookie(COOKIE_TRANSITO, JSON.stringify(transito), {
         httpOnly: true,
@@ -540,6 +555,12 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
           return openSession(db, userId, request.headers["user-agent"] ?? "");
         });
 
+        // Desde el escritorio: sin cookies. La sesión espera bajo un código de un
+        // solo uso que solo canjea quien tiene el verificador (auth/escritorio.ts).
+        if (transito.escritorio) {
+          const codigo = guardarParaEscritorio(transito.escritorio.reto, tokens);
+          return reply.redirect(urlDeVuelta(transito.escritorio.puerto, codigo));
+        }
         setSessionCookies(reply, tokens.accessToken, tokens.refreshToken);
         // `/app` y no la base a secas: desde que la landing vive en la raíz,
         // `APP_BASE_URL` por sí solo es la portada pública, no el producto.
@@ -554,6 +575,20 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       }
     });
   }
+
+  /**
+   * DevUp de escritorio canjea aquí el código que le llegó al volver de Google.
+   * Devuelve los tokens en el cuerpo (la app los guarda cifrados con el almacén
+   * del sistema) en vez de cookies. Existe aunque Google no esté configurado:
+   * sin códigos guardados, siempre responde 401.
+   */
+  app.post("/auth/escritorio/canjear", limiteEstricto, async (request, reply) => {
+    const cuerpo = (request.body ?? {}) as { codigo?: unknown; verificador?: unknown };
+    const tokens = canjearParaEscritorio(cuerpo.codigo, cuerpo.verificador);
+    if (!tokens) throw unauthorized("el código de entrada no es válido o caducó");
+    void reply.header("cache-control", "no-store");
+    return tokens;
+  });
 
   app.get("/auth/sessions", { onRequest: requireSession }, async (request) => {
     const userId = requireUser(request);
