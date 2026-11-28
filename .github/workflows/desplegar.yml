@@ -72,6 +72,11 @@ on:
   # Para desplegar a mano: al cambiar solo una variable de entorno, o para
   # forzar un intento sin esperar a que CI dispare el workflow_run.
   workflow_dispatch:
+    inputs:
+      solo_web:
+        description: "Desplegar solo la web en Cloudflare Workers"
+        type: boolean
+        default: false
 
 concurrency:
   # Un despliegue a medias no se pisa con el siguiente.
@@ -91,7 +96,7 @@ jobs:
   # intentar arrancar: `needs: migrar` lo garantiza solo, sin un `if` a mano.
   # =============================================================================
   migrar:
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    if: (github.event_name == 'workflow_dispatch' && inputs.solo_web != true) || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
@@ -215,7 +220,7 @@ jobs:
             exit 1
           }
           railway connect Postgres --tunnel-only --port 55432 \
-            --project d05dd021-3636-4957-bc2f-55359f2690cf \
+            --project 534c7dfd-1e5a-41d0-99c0-1d6b329bcada \
             --environment production &
           for i in $(seq 1 30); do
             if timeout 1 bash -c ">/dev/tcp/127.0.0.1/55432" 2>/dev/null; then
@@ -244,13 +249,13 @@ jobs:
           RAILWAY_API_TOKEN: ${{ secrets.RAILWAY_API_TOKEN }}
         run: |
           pg=$(railway variables --service Postgres --json \
-            --project d05dd021-3636-4957-bc2f-55359f2690cf \
+            --project 534c7dfd-1e5a-41d0-99c0-1d6b329bcada \
             --environment production \
             | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>process.stdout.write(JSON.parse(s).POSTGRES_PASSWORD||''))")
           if [ -n "$pg" ]; then echo "::add-mask::$pg"; fi
 
           app=$(railway variables --service api --json \
-            --project d05dd021-3636-4957-bc2f-55359f2690cf \
+            --project 534c7dfd-1e5a-41d0-99c0-1d6b329bcada \
             --environment production \
             | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{try{process.stdout.write(decodeURIComponent(new URL(JSON.parse(s).DATABASE_URL).password))}catch{process.stdout.write('')}})")
           if [ -n "$app" ]; then echo "::add-mask::$app"; fi
@@ -395,6 +400,7 @@ jobs:
   # ===========================================================================
   desplegar:
     needs: migrar
+    if: always() && (needs.migrar.result == 'success' || (inputs.solo_web == true && needs.migrar.result == 'skipped'))
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
@@ -439,38 +445,26 @@ jobs:
       # Dos despliegues por empujón, y el primero con el código viejo y el
       # commit nuevo — o sea, `/health` mintiendo durante un minuto.
       - name: Apuntar el commit que se despliega
-        if: steps.creds.outputs.railway == 'si'
+        if: steps.creds.outputs.railway == 'si' && inputs.solo_web != true
         env:
           RAILWAY_API_TOKEN: ${{ secrets.RAILWAY_API_TOKEN }}
         run: |
           npm i -g @railway/cli
-          for servicio in api live; do
-            railway variables --skip-deploys \
-              --set "DEVUP_COMMIT=${{ github.sha }}" \
-              --project d05dd021-3636-4957-bc2f-55359f2690cf \
-              --environment production \
-              --service "$servicio"
-          done
-
-      - name: Desplegar api
-        if: steps.creds.outputs.railway == 'si'
-        env:
-          RAILWAY_API_TOKEN: ${{ secrets.RAILWAY_API_TOKEN }}
-        run: |
-          railway up --ci \
-            --project d05dd021-3636-4957-bc2f-55359f2690cf \
+          railway variables --skip-deploys \
+            --set "DEVUP_COMMIT=${{ github.sha }}" \
+            --project 534c7dfd-1e5a-41d0-99c0-1d6b329bcada \
             --environment production \
             --service api
 
-      - name: Desplegar tiempo real
-        if: steps.creds.outputs.railway == 'si'
+      - name: Desplegar api
+        if: steps.creds.outputs.railway == 'si' && inputs.solo_web != true
         env:
           RAILWAY_API_TOKEN: ${{ secrets.RAILWAY_API_TOKEN }}
         run: |
           railway up --ci \
-            --project d05dd021-3636-4957-bc2f-55359f2690cf \
+            --project 534c7dfd-1e5a-41d0-99c0-1d6b329bcada \
             --environment production \
-            --service live
+            --service api
 
       # --- Web ---------------------------------------------------------------
       - uses: actions/setup-node@v4
@@ -487,31 +481,17 @@ jobs:
         if: steps.creds.outputs.cloudflare == 'si'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          # Variables del repositorio y no secretos: son direcciones públicas, y
-          # tenerlas a la vista permite cambiarlas sin editar este archivo. Los
-          # valores por defecto son los `*.up.railway.app` de ahora; cuando los
-          # dominios propios funcionen, se cambian en Settings → Variables.
-          #
-          # SE INCRUSTAN AL COMPILAR: cambiarlas obliga a volver a lanzar esto.
-          NEXT_PUBLIC_API_URL: ${{ vars.NEXT_PUBLIC_API_URL || 'https://api-production-7b95.up.railway.app' }}
-          NEXT_PUBLIC_WS_URL: ${{ vars.NEXT_PUBLIC_WS_URL || 'wss://live-production-976a.up.railway.app' }}
+          NEXT_PUBLIC_API_URL: ${{ vars.NEXT_PUBLIC_API_URL || 'https://api-production-efb101f3.up.railway.app' }}
+          NEXT_PUBLIC_WS_URL: ${{ vars.NEXT_PUBLIC_WS_URL || 'wss://api-production-efb101f3.up.railway.app' }}
         working-directory: apps/web
         run: npm run cf:deploy
 
       # --- Comprobar que lo desplegado responde ------------------------------
-      #
-      # Un despliegue que sale en verde y deja producción caída es peor que uno
-      # que falla: nadie va a mirar. `/auth/signup-policy` y no `/health`
-      # porque health no toca la base — el 3 de septiembre la API estuvo
-      # devolviendo 500 en todo mientras health seguía en 200.
       - name: Comprobar que producción responde
         run: |
           fallos=0
           for u in \
-            "https://api.hytrex.co/auth/signup-policy" \
-            "https://api-production-7b95.up.railway.app/auth/signup-policy" \
-            "https://live-production-976a.up.railway.app/health" \
-            "https://app.hytrex.co/" \
+            "https://api-production-efb101f3.up.railway.app/auth/signup-policy" \
             "https://devup.hytrex.co/"
           do
             c=$(curl -s -o /dev/null -w "%{http_code}" --max-time 25 "$u" || echo 000)
