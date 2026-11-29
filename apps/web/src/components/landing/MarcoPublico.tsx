@@ -86,19 +86,49 @@ export function NavbarPublico() {
 
 export function FooterPublico() {
   return (
-    <footer className="w-full border-t border-white/10 py-8 mt-16">
-      <div className="w-full px-5 sm:px-8 lg:px-12 xl:px-16 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs font-mono text-slate-400">
-        <div className="flex items-center gap-2.5">
-          <LogoDevUpD size={24} />
-          <span>DevUP · Local-first + Cómputo Nube bajo demanda</span>
+    <footer className="w-full border-t border-white/10 bg-[#05070A] py-12 mt-16">
+      <div className="w-full px-5 sm:px-8 lg:px-12 xl:px-16 grid gap-10 md:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-3 content-start">
+          <Link href="/" className="flex items-center gap-2.5 w-fit">
+            <LogoDevUpD size={28} />
+            <span className="font-mono font-bold tracking-wider text-white text-sm">DEVUP</span>
+          </Link>
+          <p className="text-xs text-slate-400 leading-relaxed max-w-xs">
+            Plataforma local-first para estudios, freelancers y equipos de software: proyectos, DevDrawer, Zona Dev con Guardrails y DevVerse en un solo núcleo.
+          </p>
+          <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-emerald-300">
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" /> Todos los sistemas operativos
+          </span>
         </div>
-        <div className="flex items-center gap-5 flex-wrap">
-          <Link href="/producto" className="hover:text-white transition">Plataforma</Link>
-          <Link href="/devverse" className="hover:text-white transition">DevVerse</Link>
-          <Link href="/precios" className="hover:text-white transition">Precios</Link>
-          <span className="inline-flex items-center gap-1"><ShieldCheck className="w-3.5 h-3.5 text-emerald-400" /> RLS Postgres</span>
-          <span className="inline-flex items-center gap-1"><Network className="w-3.5 h-3.5 text-sky-400" /> S3 SHA-256</span>
+
+        <div className="grid gap-2.5 content-start text-xs">
+          <strong className="font-mono uppercase tracking-wider text-slate-200 text-[11px]">Plataforma</strong>
+          <Link href="/producto#devdrawer" className="text-slate-400 hover:text-white transition">DevDrawer → DevArchitecture</Link>
+          <Link href="/producto#zona-dev" className="text-slate-400 hover:text-white transition">Zona Dev & Automatizaciones IA</Link>
+          <Link href="/producto#ventas" className="text-slate-400 hover:text-white transition">Ventas y Control de Clientes</Link>
+          <Link href="/devverse" className="text-slate-400 hover:text-white transition">DevVerse & DevCall</Link>
         </div>
+
+        <div className="grid gap-2.5 content-start text-xs">
+          <strong className="font-mono uppercase tracking-wider text-slate-200 text-[11px]">Planes y Descargas</strong>
+          <Link href="/precios" className="text-slate-400 hover:text-white transition">Precios y Cotizador en vivo</Link>
+          <Link href="/precios#descargas" className="text-slate-400 hover:text-white transition">Descargar Windows (.exe)</Link>
+          <Link href="/precios#descargas" className="text-slate-400 hover:text-white transition">Descargar macOS (.dmg)</Link>
+          <Link href={RUTA_ACCESO} className="text-slate-400 hover:text-white transition">Entrar / Crear cuenta</Link>
+        </div>
+
+        <div className="grid gap-2.5 content-start text-xs">
+          <strong className="font-mono uppercase tracking-wider text-slate-200 text-[11px]">Legal y Seguridad</strong>
+          <Link href="/terminos" className="text-slate-400 hover:text-white transition">Términos y Condiciones</Link>
+          <Link href="/privacidad" className="text-slate-400 hover:text-white transition">Política de Privacidad</Link>
+          <span className="inline-flex items-center gap-1.5 text-slate-400 pt-1"><ShieldCheck className="w-3.5 h-3.5 text-emerald-400" /> Aislamiento RLS Postgres</span>
+          <span className="inline-flex items-center gap-1.5 text-slate-400"><Network className="w-3.5 h-3.5 text-sky-400" /> S3 deduplicado SHA-256</span>
+        </div>
+      </div>
+
+      <div className="w-full px-5 sm:px-8 lg:px-12 xl:px-16 mt-10 pt-6 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-3 text-[11px] font-mono text-slate-500">
+        <span>© {new Date().getFullYear()} DevUP. Tu PC es tu servidor.</span>
+        <span>v0.3.0 · Web + Desktop unificados</span>
       </div>
     </footer>
   );

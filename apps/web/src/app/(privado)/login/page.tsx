@@ -8,9 +8,9 @@ import { API_URL, ApiError, type SignupPolicy, type User, api } from "@/lib/api"
 import { Boton } from "@/components/ui/Boton";
 
 import { Field } from "@/components/ui/Field";
-import { LogoAnimado } from "@/components/marca/LogoAnimado";
+import { LoadingD, LogoDevUpD } from "@/components/AnimacionesDevUp";
+import { NavbarPublico } from "@/components/landing/MarcoPublico";
 import { OficinaViva } from "@/components/marca/OficinaViva";
-import { Logo } from "@/components/ui/Logo";
 import { Rotulo, Tarjeta } from "@/components/ui/Superficies";
 import { useSession } from "@/lib/session";
 import { leerUltimoCorreo, nombreDeCorreo, olvidarCorreo, recordarCorreo } from "@/lib/quien-entro";
@@ -37,22 +37,17 @@ function LogoGoogle() {
 type Mode = "login" | "register";
 
 const FRASES = [
-  "canales, voz y archivos.",
-  "un embudo de ventas que avanza solo.",
-  "cifrado extremo a extremo, siempre.",
-  "todo tu equipo, un solo sitio.",
+  "DevDrawer → DevArchitecture en vivo.",
+  "Zona Dev con Guardrails y -80% tokens nube.",
+  "DevVerse y control de clientes en un solo núcleo.",
+  "tu PC es tu servidor, la nube guarda lo esencial.",
 ];
 
-/**
- * Los subsistemas que promete la marca, pintados como lecturas de un panel:
- * rótulo a la izquierda, nota técnica a la derecha. Es texto fijo, no telemetría
- * — el punto encendido dice «esto existe», no «esto está pasando ahora».
- */
 const MODULOS = [
-  { nombre: "Canales", nota: "texto e hilos" },
-  { nombre: "Voz", nota: "cifrada" },
-  { nombre: "Archivos", nota: "biblioteca" },
-  { nombre: "Ventas", nota: "embudo" },
+  { nombre: "DevDrawer", nota: "llamada → mapa" },
+  { nombre: "Zona Dev", nota: "Guardrails + IA" },
+  { nombre: "DevVerse", nota: "3 mundos + voz" },
+  { nombre: "Ventas", nota: "clientes y costos" },
 ];
 
 /** El escalonado vive en CSS (`--retraso` de globals.css); esto solo lo escribe. */
@@ -270,9 +265,11 @@ function LoginForm() {
   }
 
   return (
-    <main
-      className={`relative grid min-h-[100svh] ${vuelve ? "place-items-center px-6 py-12" : "lg:grid-cols-2"}`}
-    >
+    <div className="min-h-[100svh] w-full bg-[#06080B] text-slate-100 flex flex-col">
+      <NavbarPublico />
+      <main
+        className={`relative grid flex-1 devup-vista-enter ${vuelve ? "place-items-center px-6 py-12" : "lg:grid-cols-2"}`}
+      >
       {/* Panel de marca. Oculto en móvil: en una pantalla pequeña es la
           mitad del sitio gastada en algo que no ayuda a entrar.
           Sin fondo propio: el mock (SalaAcceso) es una sola atmósfera
@@ -331,10 +328,10 @@ function LoginForm() {
             className="group/marca inline-flex items-center gap-3 rounded-xl outline-none
               focus-visible:shadow-[0_0_0_3px_var(--anillo-foco)]"
           >
-            <Logo size={38} animated />
+            <LogoDevUpD size={38} />
             <div>
               <p className="font-display text-base font-semibold tracking-tight">DevUP</p>
-              <Rotulo>Centro de mando</Rotulo>
+              <Rotulo>Núcleo de desarrollo</Rotulo>
             </div>
             <ArrowLeft
               size={13}
@@ -347,26 +344,22 @@ function LoginForm() {
         </div>
 
         <div className="relative max-w-md">
-          {/* La marca encendiéndose. Va aquí y no en la cabecera porque es una
-              animación de arranque, no un icono: necesita tamaño para que la luz
-              se lea recorriendo el contorno, y necesita estar donde la mirada
-              cae primero. En pantalla estrecha no aparece — ahí el formulario es
-              lo único que importa y esto sería un adorno que estorba. */}
-          <LogoAnimado tamano={124} className="devup-entrada mb-7" />
+          <div className="mb-6">
+            <LoadingD size={72} label="" />
+          </div>
 
           <h2
             className="devup-entrada text-[2rem] leading-[1.08] text-ink"
             style={retraso(80)}
           >
-            Todo el equipo <span className="texto-plasma">en un solo panel</span>
+            Tu estudio, tus agentes y tu equipo <span className="bg-gradient-to-r from-blue-400 via-sky-300 to-violet-400 bg-clip-text text-transparent">en un solo núcleo</span>
           </h2>
           <p
             className="devup-entrada mt-4 text-sm leading-relaxed text-muted"
             style={retraso(140)}
           >
-            Workspaces, voz cifrada, biblioteca de archivos y control de ventas
-            en un solo sitio, sin repartir el trabajo entre media docena de
-            herramientas que no se hablan entre ellas.
+            Conecta tu cuenta para sincronizar tableros, archivos sin duplicidad (SHA-256),
+            DevVerse y control de clientes entre Web y DevUp Desktop.
           </p>
 
           <div
@@ -423,10 +416,10 @@ function LoginForm() {
             className={`devup-entrada mb-6 flex items-center gap-3 ${vuelve ? "" : "lg:hidden"}`}
             style={retraso(0)}
           >
-            <Logo size={40} animated />
+            <LogoDevUpD size={40} />
             <div>
               <p className="font-display text-lg font-semibold tracking-tight">DevUP</p>
-              <Rotulo>Centro de mando</Rotulo>
+              <Rotulo>Núcleo de desarrollo</Rotulo>
             </div>
           </div>
 
@@ -639,8 +632,21 @@ function LoginForm() {
               invite desde su organización.
             </p>
           )}
+
+          <p className="mt-5 text-center text-[11px] text-slate-400">
+            Al continuar aceptas los{" "}
+            <Link href="/terminos" className="text-sky-300 underline hover:text-white">
+              Términos y Condiciones
+            </Link>{" "}
+            y la{" "}
+            <Link href="/privacidad" className="text-sky-300 underline hover:text-white">
+              Política de Privacidad
+            </Link>
+            .
+          </p>
         </div>
       </div>
     </main>
+    </div>
   );
 }
