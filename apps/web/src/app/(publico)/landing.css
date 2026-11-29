@@ -1,585 +1,127 @@
-/* =============================================================================
- * DevUP · sistema visual de la landing
- *
- * HASTA HOY (3 de septiembre) ESTO NO ERA EL SISTEMA DEL PRODUCTO, A PROPÓSITO.
- * La razón de entonces sigue siendo cierta y vale la pena conservarla: el
- * morado `#6d28d9` del producto NO SALE DE LA MARCA. Muestreando los 121.990
- * píxeles opacos de `logo-devup.png` salen dos colores y ninguno es morado:
- * `#000B21` para el cuerpo de la D —29.859 píxeles, el dominante con
- * diferencia— y `#0400AA` para el arco superior, un azul casi puro.
- *
- * Y EL AZUL Y EL MORADO SON EL MISMO COLOR. `#0400AA` es hsl(242, 100%, 33%).
- * Subido al 68 % de luz para que contraste sobre negro da `#7A6BFF` — que es,
- * con dos decimales de diferencia, `--c-accent-bright` de `globals.css`. No es
- * casualidad ni una coincidencia feliz: la dirección Sala partió del mismo
- * azul de marca que esta landing ya llevaba usando. Bajar la paleta del
- * producto aquí no diluye la identidad — la cierra, porque ya eran el mismo
- * tono a dos alturas.
- *
- * QUÉ CAMBIA HOY, y por qué. Los mismos nombres de variable de siempre —para
- * no reescribir treinta selectores— pero apuntando a los tokens de
- * `globals.css` en vez de a valores propios: un token, no dos copias que
- * puedan divergir. Con eso llega el vidrio (`--vidrio`, `--canto`), el
- * degradado y la sombra del acento (`--acento-gradiente`, `--sombra-acento`) y
- * la esquina redondeada — la regla de «radio cero» se retira porque ya no hay
- * nada que la esquina redondeada delate: es la misma esquina que el resto de
- * la aplicación.
- *
- * LO QUE NO CAMBIA, y sigue siendo tan cierto como el 2 de septiembre:
- *   - Una sola familia, Manrope. Cambiarla es una decisión de marca aparte —
- *     de tipografía, no de material— y no se tocó hoy.
- *   - Dos colores por tema, sin estados. La landing no tiene nada que avisar
- *     en cian, ámbar o verde: no es una regla de la dirección Sala, es que
- *     aquí no hace falta.
- *   - Todo bajo `.landing`: sigue siendo su propio árbol de selectores, ahora
- *     alimentado por los mismos tokens que `/app` en vez de por una copia.
- * ========================================================================== */
+/* Estética oficial DevUP Landing: obsidiana + gradiente eléctrico del logo (#3B82F6 -> #38BDF8 -> #8B5CF6) */
 
-.landing {
-  --fondo: var(--c-canvas);
-  --tinta: var(--c-ink);
-  --suave: var(--c-muted);
-  --tenue: var(--c-faint);
-  --linea: var(--c-line);
-  --acento: var(--c-accent);
-  --acento-alto: var(--c-accent-bright);
-  --acento-velo: var(--c-accent-soft);
-  /* El texto SOBRE el acento, no el acento en sí: el mismo canvas oscuro que
-     usa el botón primario del producto (Boton.tsx, variante "primario"). */
-  --sobre-acento: var(--c-canvas);
-
-  --curva: cubic-bezier(0.22, 1, 0.36, 1);
-  --curva-larga: cubic-bezier(0.16, 1, 0.3, 1);
-
-  /* El salto entre el paso 4 y el 0 es deliberadamente brutal: con un solo
-     acento, el contraste de tamaño es lo único que puede hacer jerarquía. */
-  --p--1: 0.8125rem;
-  --p-0: 1rem;
-  --p-1: 1.1875rem;
-  --p-2: clamp(1.35rem, 1.1rem + 1.2vw, 1.95rem);
-  --p-3: clamp(1.9rem, 1.3rem + 2.8vw, 3.2rem);
-  --p-4: clamp(2.8rem, 1.5rem + 6vw, 6.5rem);
-
-  /* Sin `background` propio: con uno opaco aquí, la atmósfera de
-     `body::before` —ya global, ya detrás de todo `/app`— se cortaría en seco
-     justo donde empieza la landing. `body` ya trae `bg-canvas`, así que dejar
-     de pintar encima es lo único que hacía falta para que se vea. */
-  color: var(--tinta);
-  font-family: var(--fuente-landing), ui-sans-serif, system-ui, -apple-system, sans-serif;
-  font-size: var(--p-0);
-  font-weight: 400;
-  line-height: 1.6;
-  letter-spacing: -0.011em;
+.devup-landing {
   min-height: 100svh;
+  background-color: #06080b;
+  color: #f4f6fb;
+  font-family: var(--fuente-sans), "Outfit", system-ui, sans-serif;
+  position: relative;
+  overflow-x: hidden;
+  background-image:
+    radial-gradient(60rem 36rem at 18% -6%, rgba(59, 130, 246, 0.16), transparent 62%),
+    radial-gradient(50rem 32rem at 86% 12%, rgba(139, 92, 246, 0.15), transparent 60%),
+    radial-gradient(46rem 28rem at 52% 62%, rgba(56, 189, 248, 0.08), transparent 65%),
+    linear-gradient(to right, rgba(255, 255, 255, 0.024) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.024) 1px, transparent 1px);
+  background-size: auto, auto, auto, 44px 44px, 44px 44px;
 }
 
-.landing h1,
-.landing h2,
-.landing h3,
-.landing h4 {
-  font-weight: 800;
-  letter-spacing: -0.042em;
-  line-height: 1;
-  text-wrap: balance;
-  margin: 0;
+.devup-serif {
+  font-family: var(--fuente-serif), Georgia, serif;
+  font-style: italic;
+  font-weight: 400;
 }
 
-.landing p { margin: 0; }
-.landing a { color: var(--acento); text-underline-offset: 3px; }
-
-/* La única concesión estructural: etiquetas pequeñas en versalitas espaciadas.
-   Hacen de índice sin necesitar una monoespaciada entera en el sistema. */
-.eti {
-  font-size: 0.6875rem;
-  font-weight: 600;
-  letter-spacing: 0.13em;
-  text-transform: uppercase;
-  color: var(--tenue);
-}
-.etiAcento { color: var(--acento); }
-.num { font-variant-numeric: tabular-nums; }
-
-/* El mismo degradado que `.texto-plasma` de globals.css, para «Un sitio.» del
-   titular: es la única palabra de toda la landing que lo lleva, así que vale
-   la pena el degradado — repetido en cada `.eti` o enlace se comería el
-   contraste, que es justo por lo que esa clase avisa que es solo para
-   titulares cortos. */
-.acento {
-  background: linear-gradient(96deg, var(--c-accent-bright), var(--c-cyan));
+.devup-grad-texto {
+  background: linear-gradient(100deg, #60a5fa 0%, #38bdf8 48%, #a78bfa 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
 }
 
-/* --- Rejilla ------------------------------------------------------------- */
-.hoja {
-  max-width: 68rem;
-  margin-inline: auto;
-  padding-inline: clamp(1.25rem, 5vw, 4rem);
+.devup-bento {
+  background: linear-gradient(180deg, rgba(17, 19, 27, 0.86) 0%, rgba(11, 13, 19, 0.92) 100%);
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  backdrop-filter: blur(14px);
+  transition: border-color 180ms ease, transform 180ms ease;
 }
 
-.tramo {
-  padding-block: clamp(3.5rem, 9vw, 7rem);
-  display: grid;
-  gap: clamp(1.75rem, 3vw, 2.75rem);
-  border-top: 1px solid var(--linea);
+.devup-bento:hover {
+  border-color: rgba(56, 189, 248, 0.34);
 }
 
-.encabezado { display: grid; gap: 1rem; max-width: 34ch; }
-.encabezado h2 { font-size: var(--p-3); }
-
-.parrafo {
-  color: var(--suave);
-  max-width: 58ch;
-  font-size: var(--p-1);
-  font-weight: 300;
-  line-height: 1.55;
-}
-.parrafo strong { color: var(--tinta); font-weight: 600; }
-
-.menor { color: var(--suave); max-width: 64ch; font-size: var(--p--1); font-weight: 300; }
-.menor strong { color: var(--tinta); font-weight: 600; }
-
-/* --- Barra --------------------------------------------------------------- */
-.barra {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  padding-block: 1.25rem;
-}
-.marca { display: flex; align-items: center; gap: 0.6rem; font-weight: 800; letter-spacing: -0.04em; }
-.navBarra { display: flex; gap: 1.75rem; }
-.navBarra a { color: var(--suave); text-decoration: none; }
-.navBarra a:hover { color: var(--tinta); }
-@media (max-width: 46rem) { .navBarra { display: none; } }
-
-/* --- Botones ------------------------------------------------------------- */
-.btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-  font-family: inherit;
-  font-weight: 600;
-  font-size: var(--p-0);
-  letter-spacing: -0.01em;
-  border: 1px solid transparent;
-  cursor: pointer;
-  text-decoration: none;
-  border-radius: 0.875rem;
-  transition:
-    background-color 150ms var(--curva),
-    color 150ms var(--curva),
-    border-color 150ms var(--curva),
-    filter 150ms var(--curva);
-}
-.btn:focus-visible { outline: 2px solid var(--acento); outline-offset: 3px; }
-
-.btnLg { height: 3.5rem; padding: 0 2rem; }
-.btnMd { height: 2.5rem; padding: 0 1.1rem; font-size: var(--p--1); border-radius: 0.75rem; }
-.btnFull { height: 2.9rem; width: 100%; font-size: var(--p--1); }
-
-/* Van calificadas con `.landing` a propósito. `.landing a` —que pinta los
-   enlaces del acento— tiene especificidad (0,1,1) y le ganaba a un `.btnSolido`
-   suelto (0,1,0): el resultado era texto azul sobre fondo azul, es decir, un
-   botón sin texto. Con dos clases, (0,2,0), manda el botón.
-   El relleno es el mismo degradado que el botón primario del producto
-   (Boton.tsx, variante "primario"): `--acento-gradiente` y `--sombra-acento`
-   en vez de un plano de color, para que lea como una superficie iluminada. */
-.landing .btnSolido {
-  background: var(--acento-gradiente);
-  color: var(--sobre-acento);
-  box-shadow: 0 1px 0 rgb(255 255 255 / 0.25) inset, var(--sombra-acento);
-}
-.landing .btnSolido:hover { filter: brightness(1.1); }
-
-/* `.vidrio` y no un simple hueco: en la maqueta de la dirección Sala el botón
-   secundario de la portada ("Ver la demo") es cristal, no solo un borde. Esta
-   es la única familia de botones de toda la landing donde el cristal tiene
-   sentido —dos por pantalla como mucho, nunca en una lista—, así que no
-   choca con la regla 1 de globals.css. */
-.landing .btnLinea {
-  background: var(--vidrio);
-  border-color: var(--canto);
-  color: var(--tinta);
-  box-shadow: inset 0 1px 0 var(--brillo-canto);
-}
-.landing .btnLinea:hover { border-color: var(--acento); color: var(--acento); }
-
-.acciones { display: flex; flex-wrap: wrap; gap: 0.75rem; }
-
-/* --- Portada ------------------------------------------------------------- */
-.portada {
-  padding-block: clamp(3rem, 8vw, 6rem) clamp(2.5rem, 6vw, 4.5rem);
-  display: grid;
-  gap: clamp(1.5rem, 3vw, 2.25rem);
-}
-.titular { font-size: var(--p-4); max-width: 11ch; }
-.bajada { color: var(--suave); max-width: 42ch; font-size: var(--p-1); font-weight: 300; }
-
-.pruebas {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 1.25rem 2.5rem;
-  padding-top: 0.75rem;
-}
-.prueba { display: grid; gap: 0.2rem; }
-.prueba b { font-size: var(--p-1); font-weight: 800; letter-spacing: -0.03em; }
-
-/* --- Teatro de ventanas -------------------------------------------------- */
-/* Es el visual central del hero, no una tarjeta de lista: dos por página como
-   mucho, así que el `backdrop-filter` de `--vidrio` no choca con la regla 1
-   de globals.css (cara en una lista larga, gratis aquí).
-   MEDIDO Y NO A OJO: `--vidrio` solo, en oscuro, compone sobre `--c-canvas` en
-   algo cercano a rgb(22,20,30) sobre rgb(10,7,19) — menos de 1,5:1, invisible
-   de verdad, no solo sutil. Le pasa porque este cristal está pensado para
-   vivir cerca de la luz de `--atmosfera`, que es `position: fixed` y por
-   tanto siempre relativa al viewport — y el teatro cae bastante más abajo del
-   rincón donde esa luz es fuerte. La maqueta de la dirección Sala resuelve
-   exactamente este caso con un halo de color propio en vez de depender de la
-   luz de alrededor, y aquí hace falta lo mismo. */
-.teatro {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: clamp(1.5rem, 4vw, 3rem);
-  align-items: center;
-  background: var(--vidrio);
-  border: 1px solid var(--canto);
-  border-radius: 1.5rem;
-  box-shadow:
-    0 40px 90px -32px color-mix(in oklab, var(--c-accent) 55%, transparent),
-    var(--sombra-panel),
-    inset 0 1px 0 var(--brillo-canto);
-  backdrop-filter: blur(20px);
-  padding: clamp(1.5rem, 4vw, 3rem);
-}
-.pila { position: relative; min-height: 12rem; }
-/* `.capa` y no otro vidrio con desenfoque propio: esta ventanita va DENTRO del
-   cristal del teatro, y desenfocar dos veces el mismo fondo es pagar el coste
-   sin ganar nada (el mismo razonamiento que `.capa` en globals.css). */
-.vent {
-  position: absolute;
-  width: 66%;
-  height: 4.75rem;
-  background: var(--vidrio);
-  border: 1px solid var(--canto);
-  border-radius: 0.875rem;
-  box-shadow: inset 0 1px 0 var(--brillo-canto);
-  padding: 0.55rem 0.7rem;
-  display: grid;
-  gap: 0.5rem;
-  align-content: start;
-  transition: transform 1000ms var(--curva-larga), opacity 800ms var(--curva);
-}
-.vent span { font-size: 0.625rem; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--tenue); }
-.vent i { height: 2px; background: var(--linea); display: block; }
-.vent i:nth-of-type(2) { width: 62%; }
-
-.pila > .vent:nth-child(1) { transform: translate(0, -4.75rem) rotate(-3deg); }
-.pila > .vent:nth-child(2) { transform: translate(1.5rem, -2.4rem) rotate(2deg); }
-.pila > .vent:nth-child(3) { transform: translate(3rem, 0) rotate(-1.5deg); }
-.pila > .vent:nth-child(4) { transform: translate(4.5rem, 2.4rem) rotate(2.5deg); }
-.pila > .vent:nth-child(5) { transform: translate(6rem, 4.75rem) rotate(-2deg); }
-
-.teatro.reunido .pila > .vent { transform: translate(3rem, 0) rotate(0deg); opacity: 0.12; }
-.teatro.reunido .pila > .vent:nth-child(5) { opacity: 0; }
-
-/* El destino lleva el mismo degradado y sombra que un botón primario: es
-   literalmente la conclusión de la animación, el sitio donde las seis
-   ventanas se convierten en una, así que le corresponde la misma superficie
-   iluminada que «Empezar gratis». */
-.destino {
-  min-height: 12rem;
-  background: var(--acento-gradiente);
-  color: var(--sobre-acento);
-  border-radius: 1.125rem;
-  padding: 1.25rem;
-  display: grid;
-  align-content: space-between;
-  gap: 1rem;
-  opacity: 0.25;
-  box-shadow: none;
-  transition: opacity 800ms var(--curva) 350ms, box-shadow 800ms var(--curva) 350ms;
-}
-.teatro.reunido .destino { opacity: 1; box-shadow: 0 1px 0 rgb(255 255 255 / 0.25) inset, var(--sombra-acento); }
-.destino span { font-size: 0.625rem; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; opacity: 0.75; }
-.destino b { font-size: clamp(1.25rem, 3vw, 1.85rem); font-weight: 800; letter-spacing: -0.035em; line-height: 1.05; }
-
-@media (max-width: 44rem) {
-  .teatro { grid-template-columns: 1fr; }
-  .vent { width: 80%; height: 4rem; }
-  .pila { min-height: 13rem; }
+.devup-flujo-linea {
+  stroke-dasharray: 8 6;
+  animation: devupFlujo 2.2s linear infinite;
 }
 
-/* --- Perfiles ------------------------------------------------------------ */
-.perfiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: clamp(1.5rem, 3vw, 2.5rem); }
-.perfil { display: grid; gap: 0.6rem; align-content: start; }
-.perfil h3 { font-size: var(--p-1); letter-spacing: -0.03em; line-height: 1.15; }
-.perfil p { font-size: var(--p--1); color: var(--suave); font-weight: 300; line-height: 1.5; }
-.perfil .alivio { color: var(--tinta); padding-top: 0.6rem; border-top: 1px solid var(--linea); }
-.perfil .alivio b { color: var(--acento); font-weight: 600; }
-
-/* --- Planes -------------------------------------------------------------- */
-.ciclo { display: inline-flex; border: 1px solid var(--linea); border-radius: 0.75rem; overflow: hidden; justify-self: start; }
-.ciclo button {
-  border: none;
-  background: transparent;
-  cursor: pointer;
-  font-family: inherit;
-  font-size: 0.6875rem;
-  font-weight: 600;
-  letter-spacing: 0.11em;
-  text-transform: uppercase;
-  color: var(--tenue);
-  padding: 0.6rem 1.1rem;
-  transition: background-color 150ms var(--curva), color 150ms var(--curva);
-}
-.ciclo button + button { border-left: 1px solid var(--linea); }
-.ciclo button[aria-pressed="true"] { background: var(--acento); color: var(--sobre-acento); }
-.ciclo button:focus-visible { outline: 2px solid var(--acento); outline-offset: -3px; }
-
-.planes { display: grid; grid-template-columns: repeat(4, 1fr); }
-.col {
-  padding: 1.5rem 1.4rem 1.75rem;
-  display: grid;
-  gap: 1.1rem;
-  align-content: start;
-  border-left: 1px solid var(--linea);
-}
-.col:first-child { border-left: none; padding-left: 0; }
-.col:last-child { padding-right: 0; }
-/* La única de las cuatro con caja, y a propósito: sigue sin ser una tarjeta
-   con sombra —Planes.tsx es explícito en que eso es la maqueta por defecto de
-   todo SaaS—, solo un velo del acento con la esquina de Sala en vez de recta. */
-.colMarcada {
-  background: var(--acento-velo);
-  border: 1px solid color-mix(in oklab, var(--c-accent) 22%, transparent);
-  border-radius: 1.125rem;
-  padding-inline: 1.4rem;
-}
-.col h3 { font-size: var(--p-1); letter-spacing: -0.03em; line-height: 1.15; }
-
-.precio { display: grid; gap: 0.25rem; }
-.cifra { font-size: clamp(1.9rem, 4vw, 2.9rem); font-weight: 800; letter-spacing: -0.055em; line-height: 1; font-variant-numeric: tabular-nums; }
-.unidad { font-size: 0.6875rem; font-weight: 500; letter-spacing: 0.04em; color: var(--tenue); }
-.aviso { font-size: 0.625rem; font-weight: 600; letter-spacing: 0.11em; text-transform: uppercase; color: var(--acento); }
-
-.lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; font-size: var(--p--1); color: var(--suave); font-weight: 300; }
-.lista li { display: grid; grid-template-columns: 0.85rem 1fr; gap: 0.4rem; line-height: 1.45; }
-.lista li b { color: var(--acento); font-weight: 600; }
-.lista li i { color: var(--tenue); font-style: normal; }
-.lista li[data-clave="si"] { color: var(--tinta); font-weight: 500; }
-
-@media (max-width: 60rem) {
-  .planes { grid-template-columns: repeat(2, 1fr); gap: 2rem 0; }
-  .col { padding-inline: 1.25rem; }
-  .col:nth-child(odd) { border-left: none; padding-left: 0; }
-  .col:nth-child(even) { padding-right: 0; }
-}
-@media (max-width: 34rem) {
-  .planes { grid-template-columns: 1fr; gap: 2.25rem; }
-  .col { border-left: none; padding-inline: 0; }
-  .colMarcada { padding: 1.5rem; }
+@keyframes devupFlujo {
+  from { stroke-dashoffset: 28; }
+  to { stroke-dashoffset: 0; }
 }
 
-/* --- Tabla comparativa --------------------------------------------------- */
-.desliza { overflow-x: auto; }
-.desliza table { border-collapse: collapse; width: 100%; min-width: 42rem; font-size: var(--p--1); }
-.desliza th,
-.desliza td { text-align: left; padding: 0.7rem 0.9rem 0.7rem 0; border-bottom: 1px solid var(--linea); font-weight: 300; }
-.desliza th {
-  font-size: 0.6875rem;
-  font-weight: 600;
-  letter-spacing: 0.11em;
-  text-transform: uppercase;
-  color: var(--tenue);
-  border-bottom-color: var(--tinta);
+/* Kit de 5 animaciones oficiales del logo D */
+.devup-anim-carga {
+  stroke-dasharray: 110 250;
+  animation: girarDWeb 1.25s linear infinite;
 }
-.desliza td { color: var(--suave); }
-.desliza td:first-child { color: var(--tinta); font-weight: 400; }
-.desliza tbody td:not(:first-child),
-.desliza thead th:not(:first-child) { text-align: center; padding-inline: 0.5rem; }
-.desliza tr[data-grupo="si"] td {
-  font-size: 0.6875rem;
-  font-weight: 600;
-  letter-spacing: 0.13em;
-  text-transform: uppercase;
-  color: var(--acento);
-  padding-top: 1.6rem;
-  border-bottom: none;
-}
-.si { color: var(--acento); font-weight: 600; }
-.no { color: var(--tenue); }
-
-.detalleTabla > summary {
-  cursor: pointer;
-  font-size: var(--p--1);
-  font-weight: 600;
-  color: var(--acento);
-  list-style: none;
-  padding-block: 0.5rem;
-}
-.detalleTabla > summary::-webkit-details-marker { display: none; }
-.detalleTabla > summary:focus-visible { outline: 2px solid var(--acento); outline-offset: 3px; }
-.detalleTabla[open] > summary { margin-bottom: 1.25rem; }
-
-/* --- Aliados ------------------------------------------------------------- */
-.aliados { display: flex; flex-wrap: wrap; gap: 0.75rem 2.5rem; }
-.aliados span { font-size: var(--p-1); font-weight: 600; color: var(--tenue); letter-spacing: -0.02em; }
-
-/* --- Cierre y pie -------------------------------------------------------- */
-.cierre {
-  padding-block: clamp(3.5rem, 9vw, 7rem);
-  border-top: 1px solid var(--linea);
-  display: grid;
-  gap: 1.75rem;
-  justify-items: start;
-}
-.cierre h2 { font-size: var(--p-3); max-width: 16ch; }
-
-.pie {
-  border-top: 1px solid var(--linea);
-  padding-block: 2rem 3rem;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem 2rem;
-  justify-content: space-between;
-  font-size: var(--p--1);
-  color: var(--tenue);
-  font-weight: 300;
-}
-.pie a { color: var(--tenue); text-decoration: none; }
-.pie a:hover { color: var(--acento); }
-
-@media (prefers-reduced-motion: reduce) {
-  .landing *,
-  .landing *::before,
-  .landing *::after {
-    transition-duration: 0.01ms !important;
-    animation-duration: 0.01ms !important;
-  }
-  .pila > .vent { transform: translate(3rem, 0) !important; opacity: 0.12 !important; }
-  .destino { opacity: 1 !important; }
+@keyframes girarDWeb {
+  from { stroke-dashoffset: 360; }
+  to { stroke-dashoffset: 0; }
 }
 
-/* Mismo trato que `.cristal`/`.cristal-denso` en globals.css: quien pide menos
-   transparencia se queda sin desenfoque y con una superficie sólida, no con un
-   cristal a medias que ni deja pasar la luz ni tiene el contraste de un fondo
-   plano. */
-@media (prefers-reduced-transparency: reduce) {
-  .teatro {
-    background: var(--c-raised);
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
-  }
+.devup-anim-estela {
+  stroke-dasharray: 80;
+  stroke-dashoffset: 80;
+  animation: estelaDWeb 1.4s ease-out infinite;
+}
+@keyframes estelaDWeb {
+  0% { stroke-dashoffset: 80; opacity: 0.2; }
+  55% { stroke-dashoffset: 0; opacity: 1; }
+  100% { stroke-dashoffset: -80; opacity: 0.15; }
 }
 
-/* --- Solo para lectores de pantalla -------------------------------------- */
-.soloLectores {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border: 0;
+.devup-anim-pulso {
+  animation: pulsoDWeb 1.6s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+@keyframes pulsoDWeb {
+  0%, 100% { transform: scale(0.92); opacity: 0.85; }
+  50% { transform: scale(1.18); opacity: 1; }
 }
 
-/* La primera celda de cada fila es un <th scope="row">, no un <td>: en una
-   tabla de veintitrés filas, sin eso un lector de pantalla canta «sí, sí, no»
-   sin decir nunca de qué. */
-.desliza tbody th {
-  text-align: left;
-  font-weight: 400;
-  color: var(--tinta);
-  border-bottom: 1px solid var(--linea);
-  padding: 0.7rem 0.9rem 0.7rem 0;
-  text-transform: none;
-  letter-spacing: normal;
-  font-size: var(--p--1);
-  border-bottom-color: var(--linea);
+.devup-anim-dibujar {
+  stroke-dasharray: 280;
+  stroke-dashoffset: 280;
+  animation: dibujarDWeb 0.8s cubic-bezier(0.23, 1, 0.32, 1) forwards;
+}
+@keyframes dibujarDWeb {
+  to { stroke-dashoffset: 0; }
 }
 
-/* --- El acompañante ------------------------------------------------------ */
-#companero {
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: 40;
-  display: none;
+.devup-anim-check {
+  stroke-dasharray: 60;
+  stroke-dashoffset: 60;
+  animation: checkDWeb 0.55s 0.35s cubic-bezier(0.23, 1, 0.32, 1) forwards;
 }
-#companero canvas { display: block; width: 100%; height: 100%; }
-
-#bocadillo {
-  position: fixed;
-  width: 11.5rem;
-  background: var(--tinta);
-  color: var(--fondo);
-  border-radius: 0.75rem;
-  box-shadow: var(--sombra-panel);
-  padding: 0.55rem 0.7rem;
-  font-size: 0.78rem;
-  font-weight: 400;
-  line-height: 1.35;
-  letter-spacing: -0.01em;
-  pointer-events: none;
-  z-index: 41;
-  opacity: 0;
-  transform: translateY(5px);
-  transition: opacity 200ms var(--curva), transform 200ms var(--curva);
-  display: none;
-}
-#bocadillo.visible { opacity: 1; transform: translateY(0); }
-#bocadillo::after {
-  content: "";
-  position: absolute;
-  bottom: -5px;
-  left: var(--pico, 1rem);
-  width: 0;
-  height: 0;
-  border-left: 5px solid transparent;
-  border-right: 5px solid transparent;
-  border-top: 5px solid var(--tinta);
+@keyframes checkDWeb {
+  to { stroke-dashoffset: 0; }
 }
 
-#despedir {
-  position: fixed;
-  left: 12px;
-  bottom: 12px;
-  width: 68px;
-  pointer-events: auto;
-  background: transparent;
-  border: 1px solid var(--linea);
-  border-radius: 0.5rem;
-  color: var(--tenue);
-  font-family: inherit;
-  font-size: 0.5625rem;
-  font-weight: 600;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  padding: 0.25rem 0;
-  cursor: pointer;
-  z-index: 42;
-  display: none;
+.devup-anim-anillo {
+  stroke-dasharray: 277;
+  stroke-dashoffset: 277;
+  transform-origin: 50px 50px;
+  transform: rotate(-90deg);
+  animation: anilloDWeb 1.1s cubic-bezier(0.23, 1, 0.32, 1) forwards;
 }
-#despedir:hover { color: var(--acento); border-color: var(--acento); }
-#despedir:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
-
-/* Solo donde hay margen de sobra y puntero de verdad. Por debajo de 1180 px la
-   columna de lectura ya toca el borde y el acompañante taparía texto. */
-@media (min-width: 1180px) and (hover: hover) and (pointer: fine) {
-  #companero,
-  #bocadillo,
-  #despedir { display: block; }
+@keyframes anilloDWeb {
+  to { stroke-dashoffset: 0; }
 }
 
-/* Movimiento periférico continuo es exactamente lo que esta consulta existe
-   para evitar. Aquí no se atenúa: desaparece. */
-@media (prefers-reduced-motion: reduce) {
-  #companero,
-  #bocadillo,
-  #despedir { display: none !important; }
+.devup-anim-destello {
+  animation: destelloDWeb 1.8s ease-in-out infinite alternate;
+}
+@keyframes destelloDWeb {
+  from { opacity: 0.25; }
+  to { opacity: 1; }
+}
+
+.devup-anim-enlace {
+  animation: enlaceDWeb 1.8s linear infinite;
+}
+@keyframes enlaceDWeb {
+  from { stroke-dashoffset: 20; }
+  to { stroke-dashoffset: 0; }
 }
