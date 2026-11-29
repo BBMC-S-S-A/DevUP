@@ -235,7 +235,7 @@ export default function PreciosPage() {
 
             <div className="grid gap-2.5">
               <a
-                href="https://github.com/BBMC-S-S-A/DevUP/releases"
+                href="https://github.com/BBMC-S-S-A/DevUP/releases/download/v0.3.0/DevUp-Setup-0.3.0.exe"
                 target="_blank"
                 rel="noreferrer"
                 className="flex items-center justify-between gap-3 rounded-xl bg-gradient-to-r from-blue-500 via-sky-400 to-violet-500 px-4 py-3 text-slate-950 font-semibold text-xs hover:brightness-110 transition"
