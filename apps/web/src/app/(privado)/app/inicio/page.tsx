@@ -11,6 +11,7 @@ import {
   Home,
   Inbox,
   LayoutGrid,
+  SlidersHorizontal,
 } from "lucide-react";
 import { Cargando, Fallo, Pagina } from "@/components/ui/Pagina";
 import { NumeroAnimado } from "@/components/ui/NumeroAnimado";
@@ -106,6 +107,36 @@ const PERIODOS = [7, 30, 90] as const;
 
 export default function InicioPage() {
   const [dias, setDias] = useState<number>(30);
+  const [editandoTablero, setEditandoTablero] = useState(false);
+  const [bloques, setBloques] = useState({
+    kpis: true,
+    tareas: true,
+    ultimos: true,
+    espacios: true,
+    resumen: true,
+  });
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem("devup:web:widgets-inicio");
+      if (raw) setBloques((prev) => ({ ...prev, ...JSON.parse(raw) }));
+    } catch {
+      // ignorar
+    }
+  }, []);
+
+  function alternarBloque(clave: keyof typeof bloques) {
+    setBloques((prev) => {
+      const sig = { ...prev, [clave]: !prev[clave] };
+      try {
+        localStorage.setItem("devup:web:widgets-inicio", JSON.stringify(sig));
+      } catch {
+        // ignorar
+      }
+      return sig;
+    });
+  }
+
   const inicio = useRecurso<Inicio>(`/me/inicio?dias=${dias}`);
   const hoy = hoyLocal();
   const anio = hoy.slice(0, 4);
@@ -154,47 +185,96 @@ export default function InicioPage() {
       }
       icono={<Home size={20} />}
       ancho="trabajo"
-      acciones={<SeguirDondeEstabas />}
+      acciones={
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setEditandoTablero((v) => !v)}
+            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs cursor-pointer transition ${
+              editandoTablero ? "border-accent bg-accent text-white font-semibold" : "border-line-strong bg-raised text-ink hover:border-accent"
+            }`}
+          >
+            <SlidersHorizontal size={13} /> {editandoTablero ? "Listo" : "Editar tablero"}
+          </button>
+          <SeguirDondeEstabas />
+        </div>
+      }
     >
       {inicio.cargando || !inicio.datos ? (
         <Cargando etiqueta="Reuniendo tu trabajo de todos los espacios" />
       ) : (
         <div className="space-y-5">
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 devup-stagger">
-            <Tarjeta className="p-3.5 devup-card-hover">
-              <Rotulo>Tareas abiertas</Rotulo>
-              <NumeroAnimado valor={tareas.length} className="mt-1 block font-display text-2xl font-bold text-ink" />
+          {editandoTablero && (
+            <Tarjeta className="p-4 border-accent">
+              <div className="flex items-center justify-between gap-2 flex-wrap mb-3">
+                <strong className="text-sm">Personaliza tu tablero de Inicio</strong>
+                <span className="text-xs text-muted">Se guarda automáticamente en este navegador</span>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {(
+                  [
+                    ["kpis", "KPIs rápidos"],
+                    ["tareas", "Tus tareas"],
+                    ["ultimos", "Actividad reciente"],
+                    ["espacios", "Espacios activos"],
+                    ["resumen", "Lo que has hecho"],
+                  ] as const
+                ).map(([clave, label]) => (
+                  <button
+                    key={clave}
+                    type="button"
+                    onClick={() => alternarBloque(clave)}
+                    className={`rounded-full border px-3 py-1 text-xs cursor-pointer transition ${
+                      bloques[clave] ? "border-accent bg-accent-soft text-ink font-medium" : "border-line bg-raised text-muted"
+                    }`}
+                  >
+                    {bloques[clave] ? "✓ " : "+ "}
+                    {label}
+                  </button>
+                ))}
+              </div>
             </Tarjeta>
-            <Tarjeta className="p-3.5 devup-card-hover">
-              <Rotulo>Espacios activos</Rotulo>
-              <NumeroAnimado valor={porEspacio.length} className="mt-1 block font-display text-2xl font-bold text-accent-bright" />
-            </Tarjeta>
-            <Tarjeta className="p-3.5 devup-card-hover">
-              <Rotulo>Vencidas</Rotulo>
-              <NumeroAnimado
-                valor={vencidas}
-                className={`mt-1 block font-display text-2xl font-bold ${vencidas > 0 ? "text-danger" : "text-live"}`}
-              />
-            </Tarjeta>
-            <Tarjeta className="p-3.5 devup-card-hover">
-              <Rotulo>Actividad ({dias}d)</Rotulo>
-              <NumeroAnimado valor={inicio.datos.ultimos.length} className="mt-1 block font-display text-2xl font-bold text-ink" />
-            </Tarjeta>
-          </div>
+          )}
+
+          {bloques.kpis && (
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 devup-stagger">
+              <Tarjeta className="p-3.5 devup-card-hover">
+                <Rotulo>Tareas abiertas</Rotulo>
+                <NumeroAnimado valor={tareas.length} className="mt-1 block font-display text-2xl font-bold text-ink" />
+              </Tarjeta>
+              <Tarjeta className="p-3.5 devup-card-hover">
+                <Rotulo>Espacios activos</Rotulo>
+                <NumeroAnimado valor={porEspacio.length} className="mt-1 block font-display text-2xl font-bold text-accent-bright" />
+              </Tarjeta>
+              <Tarjeta className="p-3.5 devup-card-hover">
+                <Rotulo>Vencidas</Rotulo>
+                <NumeroAnimado
+                  valor={vencidas}
+                  className={`mt-1 block font-display text-2xl font-bold ${vencidas > 0 ? "text-danger" : "text-live"}`}
+                />
+              </Tarjeta>
+              <Tarjeta className="p-3.5 devup-card-hover">
+                <Rotulo>Actividad ({dias}d)</Rotulo>
+                <NumeroAnimado valor={inicio.datos.ultimos.length} className="mt-1 block font-display text-2xl font-bold text-ink" />
+              </Tarjeta>
+            </div>
+          )}
 
           <div className="grid gap-5 lg:grid-cols-[1fr_18rem]">
             <div className="min-w-0 space-y-5 devup-stagger">
-              <TusTareas tareas={tareas} hoy={hoy} anio={anio} />
-              <LoUltimo hechos={inicio.datos.ultimos} dias={inicio.datos.dias} />
+              {bloques.tareas && <TusTareas tareas={tareas} hoy={hoy} anio={anio} />}
+              {bloques.ultimos && <LoUltimo hechos={inicio.datos.ultimos} dias={inicio.datos.dias} />}
             </div>
 
             <div className="space-y-5 devup-stagger">
-              <DondeEstaTuTrabajo espacios={porEspacio} />
-              <LoQueHasHecho
-                resumen={inicio.datos.resumen}
-                dias={dias}
-                onDias={setDias}
-              />
+              {bloques.espacios && <DondeEstaTuTrabajo espacios={porEspacio} />}
+              {bloques.resumen && (
+                <LoQueHasHecho
+                  resumen={inicio.datos.resumen}
+                  dias={dias}
+                  onDias={setDias}
+                />
+              )}
             </div>
           </div>
         </div>
