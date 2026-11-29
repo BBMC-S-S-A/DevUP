@@ -24,13 +24,15 @@ function DefsGradiente({ id }: { id: string }) {
   );
 }
 
-export function LogoDevUpD({ size = 28, className = "" }: { size?: number; className?: string }) {
+export function LogoDevUpD({ size = 30, className = "" }: { size?: number; className?: string }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 100 100" aria-hidden="true" className={className}>
-      <DefsGradiente id="devupLogoNav" />
-      <rect x="4" y="4" width="92" height="92" rx="24" fill="#0B0F19" stroke="url(#devupLogoNav)" strokeWidth="4" />
-      <path d={TRAZO_D} fill="rgba(59,130,246,0.14)" stroke="url(#devupLogoNav)" strokeWidth="8" strokeLinejoin="round" />
-    </svg>
+    <img
+      src="/devup-logo.png"
+      alt="DevUP"
+      width={size}
+      height={size}
+      className={`rounded-lg object-cover ${className}`}
+    />
   );
 }
 
@@ -56,22 +58,37 @@ export function LoadingD({ size = 72, label = "Cargando DevUP…", className = "
   );
 }
 
-/** 2. Enviado: pulso/nodo viajando desde la D hacia la nube */
-export function SentD({ size = 72, label = "Enviado", className = "" }: PropsBase) {
+/** 2. Enviado: la D se transforma en un avión de papel que sale volando */
+export function SentD({ size = 76, label = "Enviado", className = "" }: PropsBase) {
   return (
     <div className={`inline-flex flex-col items-center gap-2 ${className}`}>
-      <svg width={size} height={size} viewBox="0 0 116 100" aria-label={label} className="overflow-visible">
+      <svg width={size} height={size} viewBox="0 0 130 100" aria-label={label} className="overflow-visible">
         <DefsGradiente id="devupWebSent" />
-        <path d={TRAZO_D} fill="rgba(59,130,246,0.10)" stroke="url(#devupWebSent)" strokeWidth="6.5" strokeLinejoin="round" />
+        {/* Estela de vuelo */}
         <path
-          d="M 52 50 C 70 50, 82 50, 104 34"
+          d="M 16 66 C 42 64, 58 50, 96 26"
           fill="none"
           stroke="url(#devupWebSent)"
-          strokeWidth="3.5"
+          strokeWidth="2.8"
           strokeLinecap="round"
+          strokeDasharray="6 5"
           className="devup-anim-estela"
         />
-        <circle cx="104" cy="34" r="5.5" fill="#38BDF8" className="devup-anim-pulso" />
+        {/* D base que se desvanece al despegar */}
+        <g transform="translate(2 24) scale(0.48)" opacity="0.45">
+          <path d={TRAZO_D} fill="rgba(59,130,246,0.12)" stroke="url(#devupWebSent)" strokeWidth="9" strokeLinejoin="round" />
+        </g>
+        {/* Avión de papel en vuelo */}
+        <g className="devup-anim-avion">
+          <path
+            d="M 62 42 L 112 18 L 88 58 L 78 46 Z"
+            fill="rgba(56,189,248,0.22)"
+            stroke="url(#devupWebSent)"
+            strokeWidth="3.2"
+            strokeLinejoin="round"
+          />
+          <path d="M 112 18 L 78 46 L 76 58 L 85 49" fill="none" stroke="#38BDF8" strokeWidth="2.5" strokeLinejoin="round" />
+        </g>
       </svg>
       {label && <span className="font-mono text-xs text-sky-400">{label}</span>}
     </div>
@@ -135,24 +152,36 @@ export function CheckoutD({ size = 76, label = "Plan activado", className = "" }
   );
 }
 
-/** 5. Invitación: dos nodos conectados por curva Bézier encendiendo la D */
-export function InviteD({ size = 76, label = "Invitación enviada", className = "" }: PropsBase) {
+/** 5. Invitación: la D se transforma en avión de papel que vuela de un PC a otro */
+export function InviteD({ size = 84, label = "Invitación enviada", className = "" }: PropsBase) {
   return (
     <div className={`inline-flex flex-col items-center gap-2 ${className}`}>
-      <svg width={size} height={size} viewBox="0 0 120 100" aria-label={label} className="overflow-visible">
+      <svg width={size} height={size} viewBox="0 0 156 100" aria-label={label} className="overflow-visible">
         <DefsGradiente id="devupWebInv" />
+        {/* PC origen */}
+        <rect x="6" y="42" width="32" height="22" rx="4" fill="#0F172A" stroke="#3B82F6" strokeWidth="2.5" />
+        <line x1="2" y1="68" x2="42" y2="68" stroke="#3B82F6" strokeWidth="3" strokeLinecap="round" />
+        {/* PC destino */}
+        <rect x="118" y="42" width="32" height="22" rx="4" fill="#0F172A" stroke="#8B5CF6" strokeWidth="2.5" />
+        <line x1="114" y1="68" x2="154" y2="68" stroke="#8B5CF6" strokeWidth="3" strokeLinecap="round" />
+        {/* Trayectoria curva entre ambos PCs */}
         <path
-          d="M 16 50 C 32 24, 88 24, 104 50"
+          d="M 38 46 C 58 14, 98 14, 118 46"
           fill="none"
           stroke="url(#devupWebInv)"
-          strokeWidth="2.5"
+          strokeWidth="2.4"
           strokeDasharray="6 4"
           className="devup-anim-enlace"
         />
-        <circle cx="14" cy="50" r="7" fill="#3B82F6" className="devup-anim-pulso" />
-        <circle cx="106" cy="50" r="7" fill="#8B5CF6" className="devup-anim-pulso" />
-        <g transform="translate(27 17) scale(0.66)">
-          <path d={TRAZO_D} fill="rgba(56,189,248,0.14)" stroke="url(#devupWebInv)" strokeWidth="8" strokeLinejoin="round" />
+        {/* Avión de papel D volando entre computadores */}
+        <g className="devup-anim-avion-pc">
+          <path
+            d="M 64 26 L 94 20 L 78 38 L 73 31 Z"
+            fill="rgba(56,189,248,0.28)"
+            stroke="url(#devupWebInv)"
+            strokeWidth="2.6"
+            strokeLinejoin="round"
+          />
         </g>
       </svg>
       {label && <span className="font-mono text-xs text-blue-300">{label}</span>}

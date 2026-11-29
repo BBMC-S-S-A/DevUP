@@ -1277,6 +1277,27 @@ h3 {
   to { stroke-dashoffset: 0; }
 }
 
+.devup-anim-avion {
+  animation: devupAvionVuela 1.6s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+@keyframes devupAvionVuela {
+  0% { transform: translate(-22px, 14px) scale(0.75); opacity: 0; }
+  30% { opacity: 1; }
+  80% { transform: translate(8px, -8px) scale(1); opacity: 1; }
+  100% { transform: translate(18px, -16px) scale(0.95); opacity: 0; }
+}
+
+.devup-anim-avion-pc {
+  animation: devupAvionPcAPc 1.9s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+@keyframes devupAvionPcAPc {
+  0% { transform: translate(-36px, 14px) rotate(-14deg) scale(0.8); opacity: 0; }
+  20% { opacity: 1; }
+  50% { transform: translate(0px, -6px) rotate(0deg) scale(1.05); opacity: 1; }
+  85% { transform: translate(36px, 14px) rotate(14deg) scale(0.88); opacity: 1; }
+  100% { transform: translate(42px, 18px) rotate(18deg) scale(0.7); opacity: 0; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .devup-iris-reveal,
   .devup-rail-unfold,
