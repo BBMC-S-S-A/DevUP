@@ -13,6 +13,7 @@ import {
   LayoutGrid,
 } from "lucide-react";
 import { Cargando, Fallo, Pagina } from "@/components/ui/Pagina";
+import { NumeroAnimado } from "@/components/ui/NumeroAnimado";
 import { Chip, EstadoVacio, Rotulo, Tarjeta } from "@/components/ui/Superficies";
 import { useRecurso } from "@/lib/datos";
 import { leerUltimoEspacio } from "@/lib/ultimo-espacio";
@@ -158,19 +159,43 @@ export default function InicioPage() {
       {inicio.cargando || !inicio.datos ? (
         <Cargando etiqueta="Reuniendo tu trabajo de todos los espacios" />
       ) : (
-        <div className="grid gap-5 lg:grid-cols-[1fr_18rem]">
-          <div className="min-w-0 space-y-5">
-            <TusTareas tareas={tareas} hoy={hoy} anio={anio} />
-            <LoUltimo hechos={inicio.datos.ultimos} dias={inicio.datos.dias} />
+        <div className="space-y-5">
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 devup-stagger">
+            <Tarjeta className="p-3.5 devup-card-hover">
+              <Rotulo>Tareas abiertas</Rotulo>
+              <NumeroAnimado valor={tareas.length} className="mt-1 block font-display text-2xl font-bold text-ink" />
+            </Tarjeta>
+            <Tarjeta className="p-3.5 devup-card-hover">
+              <Rotulo>Espacios activos</Rotulo>
+              <NumeroAnimado valor={porEspacio.length} className="mt-1 block font-display text-2xl font-bold text-accent-bright" />
+            </Tarjeta>
+            <Tarjeta className="p-3.5 devup-card-hover">
+              <Rotulo>Vencidas</Rotulo>
+              <NumeroAnimado
+                valor={vencidas}
+                className={`mt-1 block font-display text-2xl font-bold ${vencidas > 0 ? "text-danger" : "text-live"}`}
+              />
+            </Tarjeta>
+            <Tarjeta className="p-3.5 devup-card-hover">
+              <Rotulo>Actividad ({dias}d)</Rotulo>
+              <NumeroAnimado valor={inicio.datos.ultimos.length} className="mt-1 block font-display text-2xl font-bold text-ink" />
+            </Tarjeta>
           </div>
 
-          <div className="space-y-5">
-            <DondeEstaTuTrabajo espacios={porEspacio} />
-            <LoQueHasHecho
-              resumen={inicio.datos.resumen}
-              dias={dias}
-              onDias={setDias}
-            />
+          <div className="grid gap-5 lg:grid-cols-[1fr_18rem]">
+            <div className="min-w-0 space-y-5 devup-stagger">
+              <TusTareas tareas={tareas} hoy={hoy} anio={anio} />
+              <LoUltimo hechos={inicio.datos.ultimos} dias={inicio.datos.dias} />
+            </div>
+
+            <div className="space-y-5 devup-stagger">
+              <DondeEstaTuTrabajo espacios={porEspacio} />
+              <LoQueHasHecho
+                resumen={inicio.datos.resumen}
+                dias={dias}
+                onDias={setDias}
+              />
+            </div>
           </div>
         </div>
       )}

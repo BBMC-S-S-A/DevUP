@@ -1,7 +1,8 @@
 "use client";
 
-import { AlertTriangle, Loader2 } from "lucide-react";
+import { AlertTriangle } from "lucide-react";
 import type { ReactNode } from "react";
+import { LoadingD } from "@/components/AnimacionesDevUp";
 import { Boton } from "./Boton";
 import { Rotulo } from "./Superficies";
 
@@ -140,7 +141,7 @@ export function Pagina({
  * queda con la página muda mientras llegan los datos.
  */
 export function Cargando({
-  etiqueta = "Cargando",
+  etiqueta = "Cargando…",
   className = "",
 }: {
   etiqueta?: string;
@@ -150,9 +151,9 @@ export function Cargando({
     <div
       role="status"
       aria-label={etiqueta}
-      className={`grid place-items-center py-16 ${className}`}
+      className={`grid place-items-center py-14 ${className}`}
     >
-      <Loader2 className="animate-spin text-faint" size={20} />
+      <LoadingD size={52} label={etiqueta} />
     </div>
   );
 }
