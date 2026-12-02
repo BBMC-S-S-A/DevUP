@@ -128,7 +128,7 @@ export function FooterPublico() {
 
       <div className="w-full px-5 sm:px-8 lg:px-12 xl:px-16 mt-10 pt-6 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-3 text-[11px] font-mono text-slate-500">
         <span>© {new Date().getFullYear()} DevUP. Tu PC es tu servidor.</span>
-        <span>v0.6.0 · Web + Desktop unificados</span>
+        <span>v0.7.0 · Web + Desktop unificados</span>
       </div>
     </footer>
   );
