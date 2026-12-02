@@ -226,7 +226,7 @@ export default function PreciosPage() {
             <div className="flex items-center justify-between gap-2">
               <strong className="text-base text-white">Descarga e inicia ahora</strong>
               <span className="font-mono text-[11px] px-2 py-0.5 rounded-full bg-emerald-400/15 text-emerald-300 border border-emerald-400/30">
-                v0.5.1 listo
+                v0.6.0 listo
               </span>
             </div>
             <p className="text-xs text-slate-400 leading-relaxed">
@@ -235,7 +235,7 @@ export default function PreciosPage() {
 
             <div className="grid gap-2.5">
               <a
-                href="https://github.com/BBMC-S-S-A/DevUP/releases/download/v0.5.1/DevUp-Setup-0.5.1.exe"
+                href="https://github.com/BBMC-S-S-A/DevUP/releases/download/v0.6.0/DevUp-Setup-0.6.0.exe"
                 target="_blank"
                 rel="noreferrer"
                 className="flex items-center justify-between gap-3 rounded-xl bg-gradient-to-r from-blue-500 via-sky-400 to-violet-500 px-4 py-3 text-slate-950 font-semibold text-xs hover:brightness-110 transition"
