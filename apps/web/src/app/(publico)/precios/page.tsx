@@ -226,7 +226,7 @@ export default function PreciosPage() {
             <div className="flex items-center justify-between gap-2">
               <strong className="text-base text-white">Descarga e inicia ahora</strong>
               <span className="font-mono text-[11px] px-2 py-0.5 rounded-full bg-emerald-400/15 text-emerald-300 border border-emerald-400/30">
-                v0.8.0 listo
+                v0.9.0 listo
               </span>
             </div>
             <p className="text-xs text-slate-400 leading-relaxed">
@@ -235,7 +235,7 @@ export default function PreciosPage() {
 
             <div className="grid gap-2.5">
               <a
-                href="https://github.com/BBMC-S-S-A/DevUP/releases/download/v0.8.0/DevUp-Setup-0.8.0.exe"
+                href="https://github.com/BBMC-S-S-A/DevUP/releases/download/v0.9.0/DevUp-Setup-0.9.0.exe"
                 target="_blank"
                 rel="noreferrer"
                 className="flex items-center justify-between gap-3 rounded-xl bg-gradient-to-r from-blue-500 via-sky-400 to-violet-500 px-4 py-3 text-slate-950 font-semibold text-xs hover:brightness-110 transition"
@@ -244,12 +244,12 @@ export default function PreciosPage() {
                 <Download className="w-4 h-4" />
               </a>
               <a
-                href="https://github.com/BBMC-S-S-A/DevUP/releases"
+                href="https://github.com/BBMC-S-S-A/DevUP/releases/tag/v0.9.0"
                 target="_blank"
                 rel="noreferrer"
                 className="flex items-center justify-between gap-3 rounded-xl bg-white/5 border border-white/15 px-4 py-3 text-white font-medium text-xs hover:border-sky-400/60 transition"
               >
-                <span className="inline-flex items-center gap-2"><Laptop className="w-4 h-4 text-sky-300" /> macOS · Apple Silicon / Intel (.dmg)</span>
+                <span className="inline-flex items-center gap-2"><Laptop className="w-4 h-4 text-sky-300" /> macOS · Apple Silicon / Intel (.dmg · Releases)</span>
                 <Download className="w-4 h-4 text-slate-300" />
               </a>
               <div className="flex items-center justify-between gap-3 rounded-xl bg-white/[0.03] border border-white/10 px-4 py-3 text-slate-400 text-xs">

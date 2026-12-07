@@ -6,6 +6,11 @@ import { forbidden, notFound, parseBody, parseParams, parseQuery, requireUser } 
 import { olvidarNodo, retejerTarea, vecinosDe } from "../lib/grafo.js";
 import { detalleDeRama, ramasDe } from "../lib/ramas.js";
 import { type Procedencia, anotar, recorta } from "../lib/actividad.js";
+import {
+  calcularDiferenciasPlan,
+  generarPlanMarkdown,
+  parsearPlanMarkdown,
+} from "../lib/plan-md.js";
 import { announceBoardChange } from "../realtime/signaling.js";
 import { notificar } from "./notifications.js";
 
@@ -275,6 +280,139 @@ export async function taskRoutes(app: FastifyInstance): Promise<void> {
           ...column,
           tasks: tasks.filter((task) => task.columnId === column.id),
         })),
+      };
+    });
+  });
+
+  /**
+   * Exporta el tablero actual del workspace en formato `PLAN.md` compatible
+   * con DevUp Desktop.
+   */
+  app.get("/workspaces/:workspaceId/plan/export", async (request) => {
+    const userId = requireUser(request);
+    const { workspaceId } = parseParams(z.object({ workspaceId: uuid }), request.params);
+
+    return withUser(userId, async (db) => {
+      const [{ rows: ws }, { rows: columns }, { rows: tasks }] = await Promise.all([
+        db.query<{ name: string }>("select name from workspaces where id = $1", [workspaceId]),
+        db.query<{ id: string; name: string; isTerminal: boolean }>(
+          `select id, name, is_terminal as "isTerminal" from task_columns
+            where workspace_id = $1 order by position, created_at`,
+          [workspaceId],
+        ),
+        db.query<{ id: string; columnId: string; title: string }>(
+          `select id, column_id as "columnId", title from tasks
+            where workspace_id = $1 order by position, created_at`,
+          [workspaceId],
+        ),
+      ]);
+      if (!ws[0]) throw notFound("workspace no encontrado");
+      return generarPlanMarkdown(ws[0].name, columns, tasks);
+    });
+  });
+
+  /**
+   * Sincronización bidireccional `PLAN.md` ↔ Tablero Web en un solo viaje HTTP.
+   *
+   * - Sube tareas nuevas del `PLAN.md` (a la primera columna abierta, o directo
+   *   a la columna terminal si ya venían marcadas `[x]`).
+   * - Mueve a columna terminal las tareas del tablero marcadas `[x]` en `PLAN.md`.
+   * - Devuelve `porTacharEnLocal` (hechas en Web que siguen `[ ]` en local) y
+   *   `nuevasDesdeNube` (creadas en Web que aún no figuran en `PLAN.md`).
+   */
+  app.post("/workspaces/:workspaceId/plan/sync", async (request) => {
+    const userId = requireUser(request);
+    const { workspaceId } = parseParams(z.object({ workspaceId: uuid }), request.params);
+    const body = parseBody(
+      z
+        .object({
+          markdown: z.string().max(200_000).optional(),
+          tareas: z
+            .array(
+              z.object({
+                texto: z.string().trim().min(1).max(300),
+                hecha: z.boolean(),
+                fase: z.string().trim().max(120).optional(),
+              }),
+            )
+            .max(500)
+            .optional(),
+        })
+        .refine((v) => typeof v.markdown === "string" || Array.isArray(v.tareas), {
+          message: "envía «markdown» o «tareas» para sincronizar el plan",
+        }),
+      request.body,
+    );
+
+    const tareasPlan =
+      body.tareas && body.tareas.length > 0
+        ? body.tareas
+        : parsearPlanMarkdown(body.markdown ?? "");
+
+    return withUser(userId, async (db) => {
+      const [{ rows: columns }, { rows: tasks }] = await Promise.all([
+        db.query<{ id: string; name: string; isTerminal: boolean }>(
+          `select id, name, is_terminal as "isTerminal" from task_columns
+            where workspace_id = $1 order by position, created_at`,
+          [workspaceId],
+        ),
+        db.query<{ id: string; columnId: string; title: string }>(
+          `select id, column_id as "columnId", title from tasks
+            where workspace_id = $1 order by position, created_at`,
+          [workspaceId],
+        ),
+      ]);
+
+      const columnaInicial = columns.find((c) => !c.isTerminal) ?? columns[0];
+      const columnaTerminal =
+        columns.find(
+          (c) => c.isTerminal || /^(hecho|done|completad|terminad)/i.test(c.name.trim()),
+        ) ?? null;
+
+      if (!columnaInicial) {
+        return {
+          creadasEnNube: 0,
+          cerradasEnNube: 0,
+          porTacharEnLocal: [],
+          nuevasDesdeNube: [],
+        };
+      }
+
+      const diff = calcularDiferenciasPlan(tareasPlan, tasks, columns);
+
+      let creadasEnNube = 0;
+      for (const item of diff.crearEnNube) {
+        const destino = item.hecha && columnaTerminal ? columnaTerminal.id : columnaInicial.id;
+        await crearTareaEnDb(
+          db,
+          {
+            workspaceId,
+            columnId: destino,
+            title: item.texto.slice(0, 200),
+            description: item.fase ? `Sincronizada desde PLAN.md (${item.fase})` : "Sincronizada desde PLAN.md",
+            assigneeId: null,
+            dueDate: null,
+            tagIds: [],
+            autor: userId,
+          },
+          request.log,
+        );
+        creadasEnNube += 1;
+      }
+
+      let cerradasEnNube = 0;
+      if (columnaTerminal) {
+        for (const t of diff.cerrarEnNube) {
+          await moverTareaEnDb(db, t.id, columnaTerminal.id, null, { userId });
+          cerradasEnNube += 1;
+        }
+      }
+
+      return {
+        creadasEnNube,
+        cerradasEnNube,
+        porTacharEnLocal: diff.porTacharEnLocal,
+        nuevasDesdeNube: diff.nuevasDesdeNube,
       };
     });
   });

@@ -19,7 +19,7 @@ Stack: Next.js 15 + Cloudflare Workers (OpenNext) + Fastify + PostgreSQL 18 (RLS
 - [x] Llevar animaciones `LoadingD`, apertura iris, transiciones de ruta y KPIs animados al interior `/app/*`
 
 ## Fase 3 · Paridad Funcional Web ↔ Desktop (U2 + U4)
-- [ ] Sincronización bidireccional de `PLAN.md` y diagrama `.devup/arquitectura.json` con `/infraestructura`
-- [ ] Deduplicación de archivos en Biblioteca S3 por hash SHA-256
+- [x] Sincronización bidireccional de `PLAN.md` y diagrama `.devup/arquitectura.json` con `/infraestructura`
+- [x] Deduplicación de archivos en Biblioteca S3 por hash SHA-256
 - [x] Replicar tablero editable de Inicio, Guardrails/Zona Dev y aviso de consola local en el interior de Web
-- [ ] Activar enlaces reales de descarga `.exe` / `.dmg` en `/precios` apuntando a GitHub Releases
+- [x] Activar enlaces reales de descarga `.exe` / `.dmg` en `/precios` apuntando a GitHub Releases

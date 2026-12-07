@@ -1,6 +1,6 @@
 "use client";
 
-import { Boxes, Database, Workflow, Globe, HardDrive, Layers, Link2, Plus, Trash2, X, Zap } from "lucide-react";
+import { Boxes, Database, Download, Upload, Workflow, Globe, HardDrive, Layers, Link2, Plus, Trash2, X, Zap } from "lucide-react";
 import { useRef, useState } from "react";
 import { Boton, BotonIcono } from "@/components/ui/Boton";
 import { useConfirmar } from "@/components/ui/Confirmar";
@@ -59,12 +59,15 @@ export function DiagramaArquitectura({ workspaceId }: { workspaceId: string }) {
   const clave = `/workspaces/${workspaceId}/architecture`;
   const recurso = useRecurso<Respuesta>(clave);
   const lienzoRef = useRef<HTMLDivElement>(null);
+  const inputDevUpRef = useRef<HTMLInputElement>(null);
   const confirmar = useConfirmar();
 
   useSinAtmosfera();
 
   const [creando, setCreando] = useState(false);
   const [importando, setImportando] = useState(false);
+  const [avisoDevUp, setAvisoDevUp] = useState<string | null>(null);
+  const [sincronizandoDevUp, setSincronizandoDevUp] = useState(false);
   const [editando, setEditando] = useState<NodoArquitectura | null>(null);
   const [conectando, setConectando] = useState<NodoArquitectura | null>(null);
   const [enlazandoCon, setEnlazandoCon] = useState<{ origen: NodoArquitectura; destino: NodoArquitectura } | null>(
@@ -100,6 +103,52 @@ export function DiagramaArquitectura({ workspaceId }: { workspaceId: string }) {
     invalida: [clave],
     fallo: "No se pudo borrar el enlace.",
   });
+
+  async function exportarDevUpJson() {
+    setSincronizandoDevUp(true);
+    setAvisoDevUp(null);
+    try {
+      const payload = await api.get<Record<string, unknown>>(
+        `/workspaces/${workspaceId}/architecture/exportar-devup`,
+      );
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "arquitectura.json";
+      a.click();
+      URL.revokeObjectURL(url);
+      setAvisoDevUp("Exportado .devup/arquitectura.json listo para DevUp Desktop.");
+    } catch (err) {
+      setAvisoDevUp(err instanceof Error ? err.message : "No se pudo exportar .devup/arquitectura.json.");
+    } finally {
+      setSincronizandoDevUp(false);
+    }
+  }
+
+  async function importarDevUpJson(archivo: File) {
+    setSincronizandoDevUp(true);
+    setAvisoDevUp(null);
+    try {
+      const texto = await archivo.text();
+      const parsed = JSON.parse(texto) as Record<string, unknown>;
+      const res = await api.post<{
+        creados: string[];
+        reutilizados: string[];
+        enlazados: string[];
+        nodes: NodoArquitectura[];
+        links: EnlaceArquitectura[];
+      }>(`/workspaces/${workspaceId}/architecture/importar-devup`, parsed);
+      sembrar(clave, { nodes: res.nodes, links: res.links });
+      setAvisoDevUp(
+        `Sincronizado desde .devup/arquitectura.json: ${res.creados.length} nodo(s) nuevo(s), ${res.reutilizados.length} reutilizado(s), ${res.enlazados.length} enlace(s).`,
+      );
+    } catch (err) {
+      setAvisoDevUp(err instanceof Error ? err.message : "El archivo JSON no tiene el formato .devup/arquitectura.json.");
+    } finally {
+      setSincronizandoDevUp(false);
+    }
+  }
 
   /** Lo último que trajo el servidor, para reescribirlo con la posición nueva. */
   function cacheDelDiagrama(): Respuesta | undefined {
@@ -183,7 +232,36 @@ export function DiagramaArquitectura({ workspaceId }: { workspaceId: string }) {
               ? `Elige con qué conectar «${conectando.name}» — o vuelve a pulsarlo para cancelar`
               : `${nodos.length} nodo${nodos.length === 1 ? "" : "s"} · ${enlaces.length} enlace${enlaces.length === 1 ? "" : "s"}`}
         </Rotulo>
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex flex-wrap shrink-0 items-center gap-2">
+          <input
+            ref={inputDevUpRef}
+            type="file"
+            accept="application/json,.json"
+            className="hidden"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file) void importarDevUpJson(file);
+              e.target.value = "";
+            }}
+          />
+          <Boton
+            tamano="sm"
+            variante="fantasma"
+            icono={<Upload size={13} />}
+            disabled={sincronizandoDevUp}
+            onClick={() => inputDevUpRef.current?.click()}
+          >
+            Importar .devup
+          </Boton>
+          <Boton
+            tamano="sm"
+            variante="fantasma"
+            icono={<Download size={13} />}
+            disabled={sincronizandoDevUp}
+            onClick={() => void exportarDevUpJson()}
+          >
+            Exportar .devup
+          </Boton>
           <Boton
             tamano="sm"
             variante="fantasma"
@@ -209,6 +287,15 @@ export function DiagramaArquitectura({ workspaceId }: { workspaceId: string }) {
           </Boton>
         </div>
       </div>
+
+      {avisoDevUp && (
+        <div className="mb-3 flex items-center justify-between gap-2 rounded-xl border border-accent/30 bg-accent-soft/30 px-3 py-2 text-xs text-ink">
+          <span>{avisoDevUp}</span>
+          <BotonIcono etiqueta="Cerrar aviso" className="size-6" onClick={() => setAvisoDevUp(null)}>
+            <X size={12} />
+          </BotonIcono>
+        </div>
+      )}
 
       {/* SIN «rejilla»: esa clase trae un `mask-image` radial pensado para un
           fondo decorativo, y aplicada al lienzo entero difumina sus propios

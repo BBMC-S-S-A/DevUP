@@ -1,4 +1,12 @@
-import { ALTO_FILA, MARGEN, alturaLibre, repartirEnColumnas } from "./arquitectura.js";
+import {
+  ALTO_FILA,
+  MARGEN,
+  alturaLibre,
+  devupJsonAFusion,
+  diagramaADevUpJson,
+  inferirTipoNodoDevUp,
+  repartirEnColumnas,
+} from "./arquitectura.js";
 
 /**
  * Prueba de la colocación de las cajas del diagrama.
@@ -104,6 +112,60 @@ console.log("\nDesde qué altura se dibuja lo nuevo");
 
 check("en un lienzo vacío, desde el margen", alturaLibre([]) === MARGEN);
 check("y si ya hay cajas, por debajo de la más baja", alturaLibre([40, 300, 160]) === 300 + ALTO_FILA);
+
+console.log("\nConversión bidireccional .devup/arquitectura.json");
+
+{
+  check(
+    "infiere base_datos para capa datos SQL",
+    inferirTipoNodoDevUp({ titulo: "PostgreSQL", capa: "datos", detalle: "Tablas RLS" }) === "base_datos",
+  );
+  check(
+    "infiere almacenamiento para S3/MinIO",
+    inferirTipoNodoDevUp({ titulo: "Storage S3", capa: "datos", detalle: "Bucket SHA-256" }) === "almacenamiento",
+  );
+  check(
+    "infiere api_externa para servicios externos",
+    inferirTipoNodoDevUp({ titulo: "Cloudflare Workers", capa: "servicios", detalle: "Edge" }) === "api_externa",
+  );
+
+  const fusion = devupJsonAFusion({
+    nodos: [
+      { id: "web-next", titulo: "Frontend Next.js", capa: "cliente", detalle: "App Router" },
+      { id: "api-fastify", titulo: "API Fastify", capa: "logica", detalle: "REST + RLS" },
+      { id: "postgres", titulo: "PostgreSQL", capa: "datos", detalle: "PG 18" },
+    ],
+    aristas: [
+      { origen: "web-next", destino: "api-fastify", etiqueta: "HTTPS" },
+      { origen: "api-fastify", destino: "postgres", etiqueta: "SQL" },
+    ],
+  });
+  check(
+    "resuelve ids de aristas a nombres de nodos al importar",
+    fusion.componentes.length === 3 &&
+      fusion.conexiones[0]?.de === "Frontend Next.js" &&
+      fusion.conexiones[0]?.a === "API Fastify" &&
+      fusion.componentes[2]?.tipo === "base_datos",
+  );
+
+  const exportado = diagramaADevUpJson(
+    "DevUP",
+    [
+      { id: "u1", kind: "servicio", name: "Frontend Web", description: "Next 15" },
+      { id: "u2", kind: "base_datos", name: "Postgres 18", description: "RLS" },
+    ],
+    [{ sourceId: "u1", targetId: "u2", label: "SQL" }],
+  );
+  check(
+    "exporta diagrama a formato .devup/arquitectura.json v1",
+    exportado.version === 1 &&
+      exportado.nodos.length === 2 &&
+      exportado.nodos[0]?.capa === "cliente" &&
+      exportado.nodos[1]?.capa === "datos" &&
+      exportado.aristas.length === 1 &&
+      exportado.aristas[0]?.etiqueta === "SQL",
+  );
+}
 
 console.log(
   `\n${total - fallos} comprobaciones correctas, ${fallos} fallida${fallos === 1 ? "" : "s"}\n`,

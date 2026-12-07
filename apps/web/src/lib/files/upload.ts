@@ -24,23 +24,60 @@ export type UploadOptions = {
   signal?: AbortSignal;
 };
 
+/** Límite de cálculo SHA-256 en memoria del navegador (100 MB). */
+const MAX_HASH_BYTES = 100 * 1024 * 1024;
+
+/**
+ * Calcula el hash SHA-256 en hexadecimal minúscula usando Web Crypto API.
+ * Devuelve null en entornos sin `crypto.subtle` o archivos muy grandes para no
+ * bloquear la subida.
+ */
+export async function calcularSha256Archivo(file: File): Promise<string | null> {
+  if (file.size > MAX_HASH_BYTES) return null;
+  if (typeof globalThis.crypto?.subtle?.digest !== "function") return null;
+  try {
+    const buffer = await file.arrayBuffer();
+    const digest = await globalThis.crypto.subtle.digest("SHA-256", buffer);
+    return Array.from(new Uint8Array(digest))
+      .map((b) => b.toString(16).padStart(2, "0"))
+      .join("");
+  } catch {
+    return null;
+  }
+}
+
 export async function uploadFile(
   workspaceId: string,
   file: File,
   options: UploadOptions = {},
 ): Promise<FileRecord> {
-  const reserved = await api.post<{ fileId: string; uploadUrl: string }>(
-    `/workspaces/${workspaceId}/files`,
-    {
-      name: file.name,
-      mimeType: file.type || "application/octet-stream",
-      sizeBytes: file.size,
-      channelId: options.channelId ?? null,
-      taskId: options.taskId ?? null,
-      folderId: options.folderId ?? null,
-      description: options.description ?? "",
-    },
-  );
+  const sha256 = await calcularSha256Archivo(file);
+
+  const reserved = await api.post<{
+    fileId: string;
+    deduplicated?: boolean;
+    uploadUrl: string | null;
+    file?: FileRecord;
+  }>(`/workspaces/${workspaceId}/files`, {
+    name: file.name,
+    mimeType: file.type || "application/octet-stream",
+    sizeBytes: file.size,
+    channelId: options.channelId ?? null,
+    taskId: options.taskId ?? null,
+    folderId: options.folderId ?? null,
+    description: options.description ?? "",
+    ...(sha256 ? { sha256 } : {}),
+    ...(options.tagIds && options.tagIds.length > 0 ? { tagIds: options.tagIds } : {}),
+  });
+
+  if (reserved.deduplicated && reserved.file) {
+    options.onProgress?.(1);
+    return reserved.file;
+  }
+
+  if (!reserved.uploadUrl) {
+    throw new Error("el servidor no devolvió una URL de subida válida");
+  }
 
   try {
     await put(reserved.uploadUrl, file, options);

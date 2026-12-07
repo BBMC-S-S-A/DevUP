@@ -19,8 +19,9 @@ fantasma en el grafo, que es justo el ruido que este índice viene a quitar.)
 
 ## Lo que manda hoy
 
-Si solo se van a leer tres, son estos tres.
+Si solo se van a leer cuatro, son estos cuatro.
 
+- **[[DEVUP-UNIFICADO-Y-PARIDAD-2026-12]]** — estado unificado Web + Desktop (`v0.8.0`), deduplicación S3 por SHA-256 (`0074`), y sincronización bidireccional de `PLAN.md` y `.devup/arquitectura.json` con `/infraestructura`.
 - **[[CAMINOS]]** — el contrato entre las dos sesiones de trabajo: quién toca
   qué capa, cómo se piden cosas entre ellas, y en su **§10** lo que queda por
   hacer a 13 de septiembre. **Es el documento vivo.** Sustituye a

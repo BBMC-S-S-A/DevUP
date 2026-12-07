@@ -1,7 +1,16 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { requireSession } from "../auth/plugin.js";
-import { ANCHO_COLUMNA, ALTO_FILA, MARGEN, alturaLibre, repartirEnColumnas } from "../connectors/arquitectura.js";
+import {
+  ANCHO_COLUMNA,
+  ALTO_FILA,
+  MARGEN,
+  type TipoNodoArquitectura,
+  alturaLibre,
+  devupJsonAFusion,
+  diagramaADevUpJson,
+  repartirEnColumnas,
+} from "../connectors/arquitectura.js";
 import { fetchGithubFileContent, fetchGithubTree } from "../connectors/github.js";
 import { archivosQueImportan, leerRepositorio } from "../connectors/repositorio.js";
 import { leerTerraform, terraformDelArbol } from "../connectors/terraform.js";
@@ -408,6 +417,105 @@ export async function arquitecturaRoutes(app: FastifyInstance): Promise<void> {
     const { workspaceId } = parseParams(z.object({ workspaceId: uuid }), request.params);
     const body = parseBody(ENTRADA_FUSION, request.body);
     return withUser(userId, (db) => fusionarArquitectura(db, workspaceId, userId, body));
+  });
+
+  /**
+   * Exporta el diagrama actual en el esquema estándar `.devup/arquitectura.json`
+   * para sincronización bidireccional con DevUp Desktop.
+   */
+  app.get("/workspaces/:workspaceId/architecture/exportar-devup", async (request) => {
+    const userId = requireUser(request);
+    const { workspaceId } = parseParams(z.object({ workspaceId: uuid }), request.params);
+    return withUser(userId, async (db) => {
+      const [{ rows: ws }, { rows: nodes }, { rows: links }] = await Promise.all([
+        db.query<{ name: string }>(`select name from workspaces where id = $1`, [workspaceId]),
+        db.query<{ id: string; kind: TipoNodoArquitectura; name: string; description: string }>(
+          `select id, kind, name, description from architecture_nodes where workspace_id = $1 order by created_at`,
+          [workspaceId],
+        ),
+        db.query<{ sourceId: string; targetId: string; label: string }>(
+          `select ${LINK_COLUMNS_L}
+             from architecture_links l
+             join architecture_nodes n on n.id = l.source_id
+            where n.workspace_id = $1
+            order by l.created_at`,
+          [workspaceId],
+        ),
+      ]);
+      if (!ws[0]) throw notFound("workspace no encontrado");
+      return diagramaADevUpJson(ws[0].name, nodes, links);
+    });
+  });
+
+  /**
+   * Importa y fusiona un archivo `.devup/arquitectura.json` generado desde
+   * DevUp Desktop (DevDrawer / DevArchitecture) directo en `/infraestructura`.
+   */
+  app.post("/workspaces/:workspaceId/architecture/importar-devup", async (request) => {
+    const userId = requireUser(request);
+    const { workspaceId } = parseParams(z.object({ workspaceId: uuid }), request.params);
+    const body = parseBody(
+      z.object({
+        version: z.number().int().min(1).default(1),
+        titulo: z.string().trim().max(120).optional(),
+        reemplazar: z.boolean().default(false),
+        nodos: z
+          .array(
+            z.object({
+              id: z.string().trim().min(1).max(120),
+              titulo: z.string().trim().min(1).max(120),
+              capa: z.string().trim().max(40).default("logica"),
+              detalle: z.string().trim().max(2000).optional(),
+              color: z.string().trim().max(32).optional(),
+            }),
+          )
+          .max(TOPE_COMPONENTES),
+        aristas: z
+          .array(
+            z.object({
+              origen: z.string().trim().min(1).max(120),
+              destino: z.string().trim().min(1).max(120),
+              etiqueta: z.string().trim().max(60).optional(),
+            }),
+          )
+          .max(TOPE_CONEXIONES)
+          .default([]),
+      }),
+      request.body,
+    );
+
+    const { componentes, conexiones } = devupJsonAFusion({
+      nodos: body.nodos,
+      aristas: body.aristas,
+    });
+
+    return withUser(userId, async (db) => {
+      const fusion = await fusionarArquitectura(
+        db,
+        workspaceId,
+        userId,
+        {
+          componentes,
+          conexiones,
+          reemplazar: body.reemplazar,
+        },
+        "devup-json",
+      );
+      const [{ rows: nodes }, { rows: links }] = await Promise.all([
+        db.query(`select ${NODE_COLUMNS} from architecture_nodes where workspace_id = $1 order by created_at`, [
+          workspaceId,
+        ]),
+        db.query(
+          `select ${LINK_COLUMNS_L}
+             from architecture_links l
+             join architecture_nodes n on n.id = l.source_id
+            where n.workspace_id = $1
+            order by l.created_at`,
+          [workspaceId],
+        ),
+      ]);
+      return { ...fusion, nodes, links };
+    });
   });
 
   /**

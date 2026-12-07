@@ -389,6 +389,7 @@ export type FileRecord = {
   mimeType: string;
   sizeBytes: string | number;
   status: "pending" | "ready";
+  sha256?: string | null;
   uploadedBy: string | null;
   uploadedByName: string;
   createdAt: string;

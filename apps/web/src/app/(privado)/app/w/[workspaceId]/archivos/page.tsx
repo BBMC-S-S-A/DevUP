@@ -44,10 +44,13 @@ export default function WorkspaceFilesPage() {
       // quién lo subió, no párrafos.
       ancho="trabajo"
       acciones={
-        <Chip tono="accent">
-          <ShieldCheck size={11} />
-          enlace firmado
-        </Chip>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Chip tono="live">SHA-256 sin duplicados</Chip>
+          <Chip tono="accent">
+            <ShieldCheck size={11} />
+            enlace firmado
+          </Chip>
+        </div>
       }
     >
       {workspace ? (

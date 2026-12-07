@@ -30,7 +30,7 @@ const FILE_COLUMNS = `
   -- tuviera: es la mitad que faltaba, no una función nueva.
   f.folder_id as "carpetaId",
   f.name, f.description, f.mime_type as "mimeType",
-  f.size_bytes::bigint as "sizeBytes", f.status, f.uploaded_by as "uploadedBy",
+  f.size_bytes::bigint as "sizeBytes", f.status, f.sha256, f.uploaded_by as "uploadedBy",
   f.created_at as "createdAt",
   coalesce(p.display_name, 'cuenta eliminada') as "uploadedByName",
   coalesce(
@@ -325,9 +325,66 @@ export async function fileRoutes(app: FastifyInstance): Promise<void> {
     return withUser(userId, async (db) => ({ file: await loadFile(db, fileId) }));
   });
 
+  // --- Comprobación de deduplicación SHA-256 (0074) ------------------------
+  app.post("/workspaces/:workspaceId/files/dedup-check", async (request) => {
+    const userId = requireUser(request);
+    const { workspaceId } = parseParams(z.object({ workspaceId: uuid }), request.params);
+    const body = parseBody(
+      z.object({
+        hashes: z
+          .array(z.string().trim().toLowerCase().regex(/^[0-9a-f]{64}$/))
+          .min(1)
+          .max(200),
+      }),
+      request.body,
+    );
+
+    return withUser(userId, async (db) => {
+      const { rows: ws } = await db.query<{ organizationId: string }>(
+        `select organization_id as "organizationId" from workspaces where id = $1`,
+        [workspaceId],
+      );
+      const organizationId = ws[0]?.organizationId;
+      if (!organizationId) throw notFound("workspace no encontrado");
+
+      const { rows } = await db.query<{
+        sha256: string;
+        id: string;
+        name: string;
+        sizeBytes: string;
+        mimeType: string;
+      }>(
+        `select distinct on (sha256)
+                sha256, id, name, size_bytes::bigint as "sizeBytes", mime_type as "mimeType"
+           from files
+          where organization_id = $1
+            and sha256 = any($2::text[])
+            and status = 'ready'
+            and deleted_at is null
+          order by sha256, created_at asc`,
+        [organizationId, body.hashes],
+      );
+
+      const existentes: Record<
+        string,
+        { fileId: string; name: string; sizeBytes: string; mimeType: string }
+      > = {};
+      for (const r of rows) {
+        existentes[r.sha256] = {
+          fileId: r.id,
+          name: r.name,
+          sizeBytes: r.sizeBytes,
+          mimeType: r.mimeType,
+        };
+      }
+      return { existentes };
+    });
+  });
+
   // --- Subida ---------------------------------------------------------------
   /**
-   * Paso 1: reservar la fila y devolver una URL firmada.
+   * Paso 1: reservar la fila y devolver una URL firmada — o deduplicar al vuelo
+   * si el mismo hash SHA-256 ya existe en S3 dentro de la misma organización.
    *
    * El orden —fila antes que objeto— es deliberado y contrario a lo que decía
    * el plan original. Ver la cabecera de db/migrations/0002_files.sql: con
@@ -354,11 +411,20 @@ export async function fileRoutes(app: FastifyInstance): Promise<void> {
         // — el archivo aparecía, solo que en el sitio equivocado.
         folderId: uuid.nullish(),
         description: z.string().trim().max(2000).default(""),
+        /** Hash SHA-256 (64 hex) para evitar subir duplicados a S3 dentro de la org (0074). */
+        sha256: z
+          .string()
+          .trim()
+          .toLowerCase()
+          .regex(/^[0-9a-f]{64}$/)
+          .nullish(),
+        /** Etiquetas iniciales, aplicadas de inmediato si el archivo se deduplica sin PUT. */
+        tagIds: z.array(uuid).max(20).optional(),
       }),
       request.body,
     );
 
-    const reserved = await withUser(userId, async (db) => {
+    const candidato = await withUser(userId, async (db) => {
       // La organización sale del workspace bajo RLS: si no se tiene acceso,
       // aquí no hay fila y la petición muere sin llegar a firmar nada.
       const { rows: ws } = await db.query<{ organizationId: string }>(
@@ -368,13 +434,6 @@ export async function fileRoutes(app: FastifyInstance): Promise<void> {
       const organizationId = ws[0]?.organizationId;
       if (!organizationId) throw notFound("workspace no encontrado");
 
-      // LA CARPETA TIENE QUE SER DE ESTE ESPACIO. Sin esto, alguien podría
-      // reservar un archivo apuntando al `folderId` de una carpeta de OTRO
-      // workspace que hubiera visto en otro sitio — la clave ajena de
-      // `files.folder_id` no lo impediría, porque una clave ajena solo exige
-      // que la fila exista, no que sea del mismo espacio. El mismo motivo por
-      // el que `carpetaId` en el PATCH de más abajo debería validarse igual
-      // (queda anotado, no es parte de este arreglo).
       if (body.folderId) {
         const { rows: carpeta } = await db.query(
           "select 1 from file_folders where id = $1 and workspace_id = $2",
@@ -383,15 +442,86 @@ export async function fileRoutes(app: FastifyInstance): Promise<void> {
         if (carpeta.length === 0) throw badRequest("esa carpeta no es de este espacio");
       }
 
-      const storageKey = buildStorageKey(organizationId, workspaceId, body.name);
+      let existente: { storage_key: string; size_bytes: string; mime_type: string } | null = null;
+      if (body.sha256) {
+        const { rows: dup } = await db.query<{
+          storage_key: string;
+          size_bytes: string;
+          mime_type: string;
+        }>(
+          `select storage_key, size_bytes::text, mime_type
+             from files
+            where organization_id = $1
+              and sha256 = $2
+              and status = 'ready'
+              and deleted_at is null
+            order by created_at asc
+            limit 1`,
+          [organizationId, body.sha256],
+        );
+        existente = dup[0] ?? null;
+      }
+
+      return { organizationId, existente };
+    });
+
+    // Verificamos fuera de la transacción que el objeto físico sigue existiendo
+    // en S3 antes de crear una referencia deduplicada.
+    if (candidato.existente) {
+      const head = await headObject(candidato.existente.storage_key);
+      if (head) {
+        const deduplicado = await withUser(userId, async (db) => {
+          const { rows } = await db.query<{ id: string; task_id: string | null }>(
+            `insert into files
+               (organization_id, workspace_id, channel_id, task_id, folder_id, storage_key, name,
+                description, mime_type, size_bytes, sha256, uploaded_by, status)
+             values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'ready')
+             returning id, task_id`,
+            [
+              candidato.organizationId,
+              workspaceId,
+              body.channelId ?? null,
+              body.taskId ?? null,
+              body.folderId ?? null,
+              candidato.existente!.storage_key,
+              body.name,
+              body.description,
+              body.mimeType || head.contentType,
+              head.size,
+              body.sha256 ?? null,
+              userId,
+            ],
+          );
+          const creadoId = rows[0]!.id;
+          if (body.tagIds && body.tagIds.length > 0) {
+            await attachTags(db, creadoId, body.tagIds);
+          }
+          if (rows[0]?.task_id) await retejerTarea(db, rows[0].task_id);
+          const file = await loadFile(db, creadoId);
+          announceFileChange(workspaceId, "created", creadoId);
+          return file;
+        });
+
+        return reply.status(201).send({
+          fileId: deduplicado.id,
+          deduplicated: true,
+          uploadUrl: null,
+          expiresIn: 0,
+          file: deduplicado,
+        });
+      }
+    }
+
+    const reserved = await withUser(userId, async (db) => {
+      const storageKey = buildStorageKey(candidato.organizationId, workspaceId, body.name);
       const { rows } = await db.query<{ id: string; storage_key: string }>(
         `insert into files
            (organization_id, workspace_id, channel_id, task_id, folder_id, storage_key, name,
-            description, mime_type, size_bytes, uploaded_by, status)
-         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'pending')
+            description, mime_type, size_bytes, sha256, uploaded_by, status)
+         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'pending')
          returning id, storage_key`,
         [
-          organizationId,
+          candidato.organizationId,
           workspaceId,
           body.channelId ?? null,
           body.taskId ?? null,
@@ -401,6 +531,7 @@ export async function fileRoutes(app: FastifyInstance): Promise<void> {
           body.description,
           body.mimeType,
           body.sizeBytes,
+          body.sha256 ?? null,
           userId,
         ],
       );
@@ -409,6 +540,7 @@ export async function fileRoutes(app: FastifyInstance): Promise<void> {
 
     return reply.status(201).send({
       fileId: reserved.id,
+      deduplicated: false,
       uploadUrl: await signUpload(reserved.storage_key, body.mimeType),
       expiresIn: env.S3_SIGNED_URL_TTL,
     });
@@ -717,10 +849,19 @@ export async function fileRoutes(app: FastifyInstance): Promise<void> {
       // Y la tarea se retejé porque le falta un adjunto: `retejerTarea` mira lo
       // que hay ahora, así que la arista que sobraba no se vuelve a escribir.
       if (rows[0].task_id) await retejerTarea(db, rows[0].task_id);
-      return rows[0];
+
+      // Solo borramos el objeto físico en S3 si ninguna otra fila de la
+      // organización sigue apuntando a la misma `storage_key` (0074).
+      const { rows: uso } = await db.query<{ en_uso: boolean }>(
+        "select public.storage_key_in_use($1) as en_uso",
+        [rows[0].storage_key],
+      );
+      return { ...rows[0], sigueEnUso: Boolean(uso[0]?.en_uso) };
     });
 
-    await deleteObject(removed.storage_key);
+    if (!removed.sigueEnUso) {
+      await deleteObject(removed.storage_key);
+    }
     announceFileChange(removed.workspace_id, "deleted", fileId);
     return reply.status(204).send();
   });
