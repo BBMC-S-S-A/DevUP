@@ -29,7 +29,9 @@
     "test:recorrido": "tsx --tsconfig tsconfig.json src/lib/recorrido.test.ts",
     "test:salud": "tsx --tsconfig tsconfig.json src/lib/salud.test.ts",
     "test:api": "tsx --tsconfig tsconfig.json src/lib/api.test.ts",
-    "test:camino": "tsx --tsconfig tsconfig.json src/lib/world/camino.test.ts"
+    "test:camino": "tsx --tsconfig tsconfig.json src/lib/world/camino.test.ts",
+    "test:tokens-diff": "tsx --tsconfig tsconfig.json src/lib/tokens-diff.test.ts",
+    "test:diagramas": "tsx --tsconfig tsconfig.json src/lib/importar-diagramas.test.ts"
   },
   "dependencies": {
     "@monaco-editor/react": "^4.7.0",

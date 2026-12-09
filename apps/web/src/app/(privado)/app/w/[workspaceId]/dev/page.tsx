@@ -5,14 +5,14 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
 import { DevWorkspace } from "@/components/dev/DevWorkspace";
-import { PanelGuardrailsWeb, PanelLaboratorioIAWeb } from "@/components/dev/ZonaDevLaboratorio";
+import { PanelGuardrailsWeb, PanelLaboratorioIAWeb, PanelTokensDiffWeb } from "@/components/dev/ZonaDevLaboratorio";
 import { useWorkspaceActual } from "@/lib/workspace-context";
 import { Rotulo } from "@/components/ui/Superficies";
 
 export default function DevPage() {
   const { workspaceId } = useParams<{ workspaceId: string }>();
   const workspace = useWorkspaceActual();
-  const [tab, setTab] = useState<"editor" | "guardrails" | "laboratorio">("editor");
+  const [tab, setTab] = useState<"editor" | "guardrails" | "tokens" | "laboratorio">("editor");
 
   return (
     <div className="min-h-[100svh]">
@@ -44,6 +44,7 @@ export default function DevPage() {
                 [
                   ["editor", "Editor & Consola"],
                   ["guardrails", "Guardrails"],
+                  ["tokens", "Tokens y Diff"],
                   ["laboratorio", "Laboratorio IA"],
                 ] as const
               ).map(([id, label]) => (
@@ -82,6 +83,7 @@ export default function DevPage() {
         )}
 
         {tab === "guardrails" && <PanelGuardrailsWeb />}
+        {tab === "tokens" && <PanelTokensDiffWeb />}
         {tab === "laboratorio" && <PanelLaboratorioIAWeb />}
       </main>
     </div>

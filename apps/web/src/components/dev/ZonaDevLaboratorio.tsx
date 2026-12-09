@@ -1,9 +1,17 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { Copy, ShieldAlert, ShieldCheck, Sparkles } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { Copy, Filter, ShieldAlert, ShieldCheck, Sparkles } from "lucide-react";
 import { Tarjeta, Rotulo } from "@/components/ui/Superficies";
 import { Boton } from "@/components/ui/Boton";
+import {
+  DIFF_EJEMPLO_WEB,
+  PRESUPUESTOS_ROL_WEB,
+  ROLES_DIFF_WEB,
+  filtrarDiffPorRolWeb,
+  hashPrefijoCorto,
+  type RolDiffWeb,
+} from "@/lib/tokens-diff";
 
 interface GuardrailsConfig {
   bloquearSecretos: boolean;
@@ -262,6 +270,154 @@ export function PanelLaboratorioIAWeb() {
         <pre className="rounded-xl border border-line bg-canvas p-3 font-mono text-xs overflow-x-auto text-ink">
           {mod.codigo}
         </pre>
+      </Tarjeta>
+    </div>
+  );
+}
+
+export function PanelTokensDiffWeb() {
+  const [rol, setRol] = useState<RolDiffWeb>("seguridad");
+  const [maxChars, setMaxChars] = useState<number>(PRESUPUESTOS_ROL_WEB.seguridad);
+  const [diffEntrada, setDiffEntrada] = useState<string>(DIFF_EJEMPLO_WEB);
+  const [hashPrefijo, setHashPrefijo] = useState<string>("calculando…");
+  const [copiado, setCopiado] = useState(false);
+
+  const resultado = useMemo(
+    () => filtrarDiffPorRolWeb(diffEntrada, rol, maxChars),
+    [diffEntrada, rol, maxChars],
+  );
+
+  useEffect(() => {
+    let activo = true;
+    void hashPrefijoCorto(resultado.prefijoEstable).then((h) => {
+      if (activo) setHashPrefijo(h);
+    });
+    return () => {
+      activo = false;
+    };
+  }, [resultado.prefijoEstable]);
+
+  return (
+    <div className="grid gap-4 devup-vista-enter">
+      <Tarjeta className="p-5 grid gap-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <Rotulo className="text-accent">Inteligencia de Tokens · Paridad con Desktop</Rotulo>
+            <h2 className="mt-1 text-base font-semibold flex items-center gap-2">
+              <Filter size={16} className="text-accent" />
+              Filtro de Diff por Rol y Prefijo Cacheable SHA-256
+            </h2>
+            <p className="mt-1 text-xs text-muted">
+              Pega cualquier <code className="font-mono">git diff</code> y comprueba cuántos tokens ahorra cada rol
+              excluyendo <code className="font-mono">.env</code>, lockfiles y secretos antes de llamar a un modelo.
+            </p>
+          </div>
+          <div className="flex items-center gap-2 flex-wrap text-xs font-mono">
+            <span className="rounded-full border border-live/40 bg-live/10 px-2.5 py-1 text-live">
+              Ahorro {resultado.ahorroPct}%
+            </span>
+            <span className="rounded-full border border-line bg-raised px-2.5 py-1 text-ink">
+              {resultado.tokensOriginal} → {resultado.tokensFiltrado} tok
+            </span>
+            <span className="rounded-full border border-line bg-raised px-2.5 py-1 text-muted">
+              Prefijo SHA-256: {hashPrefijo}
+            </span>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          {ROLES_DIFF_WEB.map((r) => (
+            <button
+              key={r}
+              type="button"
+              onClick={() => {
+                setRol(r);
+                setMaxChars(PRESUPUESTOS_ROL_WEB[r]);
+                setCopiado(false);
+              }}
+              className={`rounded-full border px-3 py-1 text-xs capitalize cursor-pointer transition ${
+                rol === r
+                  ? "border-accent bg-accent text-white font-semibold"
+                  : "border-line bg-raised text-muted hover:text-ink"
+              }`}
+            >
+              {r} ({PRESUPUESTOS_ROL_WEB[r]}c)
+            </button>
+          ))}
+          <label className="ml-auto flex items-center gap-2 font-mono text-xs text-muted">
+            Tope chars:
+            <input
+              type="number"
+              min={400}
+              max={20000}
+              step={500}
+              value={maxChars}
+              onChange={(e) => setMaxChars(Math.max(400, Math.min(20000, Number(e.target.value) || 3500)))}
+              className="w-24 rounded-lg border border-line bg-canvas px-2 py-1 text-xs text-ink"
+            />
+          </label>
+        </div>
+
+        <div className="grid gap-4 lg:grid-cols-2">
+          <div className="grid gap-2 content-start">
+            <div className="flex items-center justify-between">
+              <Rotulo>Diff de entrada (unificado)</Rotulo>
+              <button
+                type="button"
+                onClick={() => setDiffEntrada(DIFF_EJEMPLO_WEB)}
+                className="text-[11px] text-accent hover:underline cursor-pointer"
+              >
+                Restaurar ejemplo
+              </button>
+            </div>
+            <textarea
+              value={diffEntrada}
+              onChange={(e) => {
+                setDiffEntrada(e.target.value);
+                setCopiado(false);
+              }}
+              rows={11}
+              className="w-full rounded-xl border border-line bg-canvas p-3 font-mono text-xs text-ink focus:border-accent focus:outline-none"
+            />
+          </div>
+
+          <div className="grid gap-2 content-start">
+            <div className="flex items-center justify-between gap-2">
+              <Rotulo>
+                Diff filtrado y sanitizado ({resultado.archivosIncluidos.length} incl. ·{" "}
+                {resultado.archivosOmitidos.length} omit.)
+              </Rotulo>
+              <Boton
+                tamano="sm"
+                variante="fantasma"
+                disabled={!resultado.texto}
+                onClick={() => {
+                  navigator.clipboard?.writeText(resultado.texto).catch(() => {});
+                  setCopiado(true);
+                }}
+              >
+                <Copy size={12} /> {copiado ? "Copiado" : "Copiar filtrado"}
+              </Boton>
+            </div>
+
+            <div className="flex flex-wrap gap-1 text-[11px] font-mono">
+              {resultado.archivosIncluidos.map((f) => (
+                <span key={f} className="rounded-md border border-live/35 bg-live/10 px-2 py-0.5 text-live">
+                  ✓ {f}
+                </span>
+              ))}
+              {resultado.archivosOmitidos.map((f) => (
+                <span key={f} className="rounded-md border border-line bg-raised px-2 py-0.5 text-faint line-through">
+                  {f}
+                </span>
+              ))}
+            </div>
+
+            <pre className="max-h-[225px] overflow-auto rounded-xl border border-line bg-canvas p-3 font-mono text-xs text-ink">
+              {resultado.texto || "Ningún archivo del diff corresponde al rol seleccionado."}
+            </pre>
+          </div>
+        </div>
       </Tarjeta>
     </div>
   );

@@ -10,6 +10,7 @@ import { Dialogo, EstadoVacio, Rotulo } from "@/components/ui/Superficies";
 import type { EnlaceArquitectura, NodoArquitectura, TipoNodoArquitectura } from "@/lib/api";
 import { api, sembrar, useMutacion, useRecurso } from "@/lib/datos";
 import { useSinAtmosfera } from "@/lib/atmosfera";
+import { parsearDiagramaWeb } from "@/lib/importar-diagramas";
 import { trazarEnlace } from "./Enlaces";
 import { ALTO_NODO, ANCHO_NODO, FormaNodo, INSET } from "./Formas";
 import { ImportarRepositorio } from "./ImportarRepositorio";
@@ -131,20 +132,32 @@ export function DiagramaArquitectura({ workspaceId }: { workspaceId: string }) {
     setAvisoDevUp(null);
     try {
       const texto = await archivo.text();
-      const parsed = JSON.parse(texto) as Record<string, unknown>;
+      const { formato, payload } = await parsearDiagramaWeb(archivo.name, texto);
       const res = await api.post<{
         creados: string[];
         reutilizados: string[];
         enlazados: string[];
         nodes: NodoArquitectura[];
         links: EnlaceArquitectura[];
-      }>(`/workspaces/${workspaceId}/architecture/importar-devup`, parsed);
+      }>(`/workspaces/${workspaceId}/architecture/importar-devup`, payload);
       sembrar(clave, { nodes: res.nodes, links: res.links });
+      const nombreFmt =
+        formato === "drawio"
+          ? "Draw.io"
+          : formato === "excalidraw"
+            ? "Excalidraw"
+            : formato === "mermaid"
+              ? "Mermaid"
+              : ".devup/arquitectura.json";
       setAvisoDevUp(
-        `Sincronizado desde .devup/arquitectura.json: ${res.creados.length} nodo(s) nuevo(s), ${res.reutilizados.length} reutilizado(s), ${res.enlazados.length} enlace(s).`,
+        `Importado desde ${nombreFmt}: ${res.creados.length} nodo(s) nuevo(s), ${res.reutilizados.length} reutilizado(s), ${res.enlazados.length} enlace(s).`,
       );
     } catch (err) {
-      setAvisoDevUp(err instanceof Error ? err.message : "El archivo JSON no tiene el formato .devup/arquitectura.json.");
+      setAvisoDevUp(
+        err instanceof Error
+          ? err.message
+          : "No se pudo importar el diagrama (admite .json, .drawio, .excalidraw y Mermaid .mmd/.md).",
+      );
     } finally {
       setSincronizandoDevUp(false);
     }
@@ -236,7 +249,7 @@ export function DiagramaArquitectura({ workspaceId }: { workspaceId: string }) {
           <input
             ref={inputDevUpRef}
             type="file"
-            accept="application/json,.json"
+            accept="application/json,.json,.drawio,.xml,.excalidraw,.mmd,.mermaid,.md"
             className="hidden"
             onChange={(e) => {
               const file = e.target.files?.[0];
@@ -251,7 +264,7 @@ export function DiagramaArquitectura({ workspaceId }: { workspaceId: string }) {
             disabled={sincronizandoDevUp}
             onClick={() => inputDevUpRef.current?.click()}
           >
-            Importar .devup
+            Importar diagrama
           </Boton>
           <Boton
             tamano="sm"

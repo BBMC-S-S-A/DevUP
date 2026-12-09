@@ -23,3 +23,8 @@ Stack: Next.js 15 + Cloudflare Workers (OpenNext) + Fastify + PostgreSQL 18 (RLS
 - [x] Deduplicación de archivos en Biblioteca S3 por hash SHA-256
 - [x] Replicar tablero editable de Inicio, Guardrails/Zona Dev y aviso de consola local en el interior de Web
 - [x] Activar enlaces reales de descarga `.exe` / `.dmg` en `/precios` apuntando a GitHub Releases
+
+## Fase 4 · Paridad Avanzada Web (Tablero PLAN.md, Inteligencia de Tokens y Diagramas)
+- [x] Botones **Sincronizar PLAN.md** y **Exportar PLAN.md** en el Tablero Web (`/app/w/[workspaceId]/board`) conectados a `POST /plan/sync` y `GET /plan/export`
+- [x] Pestaña **Tokens y Diff** en Zona Dev Web (`/app/w/[workspaceId]/dev`) con filtro de `git diff` por rol, redacción de secretos y prefijo estable SHA-256 (`apps/web/src/lib/tokens-diff.ts`)
+- [x] Importador nativo en navegador para **Draw.io** (`.drawio`/`.xml`, plano y comprimido), **Excalidraw** (`.excalidraw`), **Mermaid** (`.mmd`/`.md`) y `.devup/arquitectura.json` en `/infraestructura` (`apps/web/src/lib/importar-diagramas.ts`)
