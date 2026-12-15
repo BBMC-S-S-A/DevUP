@@ -1,13 +1,13 @@
 "use client";
 
-import { Boxes, Database, Download, Upload, Workflow, Globe, HardDrive, Layers, Link2, Plus, Trash2, X, Zap } from "lucide-react";
+import { Boxes, CheckCircle2, ClipboardCheck, Database, Download, Upload, Workflow, Globe, HardDrive, HelpCircle, Layers, Link2, Plus, Trash2, X, Zap } from "lucide-react";
 import { useRef, useState } from "react";
 import { Boton, BotonIcono } from "@/components/ui/Boton";
 import { useConfirmar } from "@/components/ui/Confirmar";
 import { AreaTexto, Desplegable, Entrada } from "@/components/ui/Field";
 import { Cargando, Fallo } from "@/components/ui/Pagina";
 import { Dialogo, EstadoVacio, Rotulo } from "@/components/ui/Superficies";
-import type { EnlaceArquitectura, NodoArquitectura, TipoNodoArquitectura } from "@/lib/api";
+import type { EnlaceArquitectura, MetaArquitectura, NodoArquitectura, PreguntaArquitectura, RequerimientoArquitectura, TipoNodoArquitectura } from "@/lib/api";
 import { api, sembrar, useMutacion, useRecurso } from "@/lib/datos";
 import { useSinAtmosfera } from "@/lib/atmosfera";
 import { trazarEnlace } from "./Enlaces";
@@ -53,7 +53,7 @@ const NOMBRE_TIPO: Record<TipoNodoArquitectura, string> = {
 
 const ALTO_LIENZO = 560;
 
-type Respuesta = { nodes: NodoArquitectura[]; links: EnlaceArquitectura[] };
+type Respuesta = { nodes: NodoArquitectura[]; links: EnlaceArquitectura[]; meta?: MetaArquitectura };
 
 export function DiagramaArquitectura({ workspaceId }: { workspaceId: string }) {
   const clave = `/workspaces/${workspaceId}/architecture`;
@@ -68,6 +68,11 @@ export function DiagramaArquitectura({ workspaceId }: { workspaceId: string }) {
   const [importando, setImportando] = useState(false);
   const [avisoDevUp, setAvisoDevUp] = useState<string | null>(null);
   const [sincronizandoDevUp, setSincronizandoDevUp] = useState(false);
+  const [nuevoReqTipo, setNuevoReqTipo] = useState<"Funcional" | "No funcional">("Funcional");
+  const [nuevoReqTexto, setNuevoReqTexto] = useState("");
+  const [nuevaPreguntaTexto, setNuevaPreguntaTexto] = useState("");
+  const [borradorRespuestas, setBorradorRespuestas] = useState<Record<string, string>>({});
+  const [guardandoMeta, setGuardandoMeta] = useState(false);
   const [editando, setEditando] = useState<NodoArquitectura | null>(null);
   const [conectando, setConectando] = useState<NodoArquitectura | null>(null);
   const [enlazandoCon, setEnlazandoCon] = useState<{ origen: NodoArquitectura; destino: NodoArquitectura } | null>(
@@ -78,6 +83,7 @@ export function DiagramaArquitectura({ workspaceId }: { workspaceId: string }) {
 
   const nodos = recurso.datos?.nodes ?? [];
   const enlaces = recurso.datos?.links ?? [];
+  const meta: MetaArquitectura = recurso.datos?.meta ?? { titulo: "", requerimientos: [], preguntas: [] };
   const porId = new Map(nodos.map((n) => [n.id, n]));
 
   /**
@@ -138,15 +144,38 @@ export function DiagramaArquitectura({ workspaceId }: { workspaceId: string }) {
         enlazados: string[];
         nodes: NodoArquitectura[];
         links: EnlaceArquitectura[];
+        meta?: MetaArquitectura;
       }>(`/workspaces/${workspaceId}/architecture/importar-devup`, parsed);
-      sembrar(clave, { nodes: res.nodes, links: res.links });
+      sembrar(clave, { nodes: res.nodes, links: res.links, meta: res.meta ?? meta });
+      const totalReqs = res.meta?.requerimientos?.length ?? 0;
       setAvisoDevUp(
-        `Sincronizado desde .devup/arquitectura.json: ${res.creados.length} nodo(s) nuevo(s), ${res.reutilizados.length} reutilizado(s), ${res.enlazados.length} enlace(s).`,
+        `Sincronizado desde .devup/arquitectura.json: ${res.creados.length} nodo(s) nuevo(s), ${res.reutilizados.length} reutilizado(s), ${res.enlazados.length} enlace(s)${totalReqs > 0 ? `, ${totalReqs} requerimiento(s)` : ""}.`,
       );
     } catch (err) {
       setAvisoDevUp(err instanceof Error ? err.message : "El archivo JSON no tiene el formato .devup/arquitectura.json.");
     } finally {
       setSincronizandoDevUp(false);
+    }
+  }
+
+  async function guardarMetaArquitectura(cambios: {
+    requerimientos?: RequerimientoArquitectura[];
+    preguntas?: PreguntaArquitectura[];
+  }) {
+    setGuardandoMeta(true);
+    try {
+      const { meta: metaActualizada } = await api.patch<{ meta: MetaArquitectura }>(
+        `/workspaces/${workspaceId}/architecture/meta`,
+        cambios,
+      );
+      const actual = cacheDelDiagrama();
+      if (actual) {
+        sembrar(clave, { ...actual, meta: metaActualizada });
+      }
+    } catch (err) {
+      setAvisoDevUp(err instanceof Error ? err.message : "No se pudieron guardar los requerimientos.");
+    } finally {
+      setGuardandoMeta(false);
     }
   }
 
@@ -459,6 +488,195 @@ export function DiagramaArquitectura({ workspaceId }: { workspaceId: string }) {
             <X size={11} /> Cancelar enlace
           </button>
         )}
+      </div>
+
+      {/* Bloque 3 · Requerimientos funcionales/no funcionales y Decisiones abiertas */}
+      <div className="mt-5 grid gap-4 lg:grid-cols-2">
+        <div className="rounded-2xl border border-line bg-surface/60 p-4 grid gap-3 content-start">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <ClipboardCheck size={15} className="text-accent" />
+              <h3 className="text-sm font-semibold">Requerimientos de arquitectura</h3>
+            </div>
+            <span className="font-mono text-[11px] text-faint">
+              {meta.requerimientos.length} registrado(s)
+            </span>
+          </div>
+
+          {meta.requerimientos.length === 0 ? (
+            <p className="text-xs text-faint">
+              Aún no hay requerimientos. Importa <code className="font-mono">.devup/arquitectura.json</code> o añade uno aquí.
+            </p>
+          ) : (
+            <div className="grid gap-2 max-h-64 overflow-y-auto pr-1">
+              {meta.requerimientos.map((req) => (
+                <div
+                  key={req.id}
+                  className="flex items-start justify-between gap-2 rounded-xl border border-line bg-raised/60 p-2.5 text-xs"
+                >
+                  <div className="grid gap-1">
+                    <span
+                      className={`w-fit rounded-full border px-2 py-0.5 font-mono text-[10px] ${
+                        req.tipo.toLowerCase().includes("no")
+                          ? "border-warn/40 bg-warn/10 text-warn"
+                          : "border-accent/35 bg-accent-soft/50 text-accent"
+                      }`}
+                    >
+                      {req.tipo}
+                    </span>
+                    <p className="text-ink leading-relaxed">{req.texto}</p>
+                  </div>
+                  <BotonIcono
+                    etiqueta={`Quitar ${req.id}`}
+                    className="size-6 shrink-0 hover:text-danger"
+                    disabled={guardandoMeta}
+                    onClick={() =>
+                      void guardarMetaArquitectura({
+                        requerimientos: meta.requerimientos.filter((r) => r.id !== req.id),
+                      })
+                    }
+                  >
+                    <Trash2 size={11} />
+                  </BotonIcono>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-line">
+            <select
+              value={nuevoReqTipo}
+              onChange={(e) => setNuevoReqTipo(e.target.value as "Funcional" | "No funcional")}
+              className="rounded-lg border border-line bg-canvas px-2 py-1.5 text-xs text-ink"
+            >
+              <option value="Funcional">Funcional</option>
+              <option value="No funcional">No funcional</option>
+            </select>
+            <input
+              type="text"
+              placeholder="Añadir requerimiento…"
+              value={nuevoReqTexto}
+              onChange={(e) => setNuevoReqTexto(e.target.value)}
+              className="min-w-0 flex-1 rounded-lg border border-line bg-canvas px-2.5 py-1.5 text-xs text-ink placeholder:text-faint"
+            />
+            <Boton
+              tamano="sm"
+              variante="fantasma"
+              disabled={guardandoMeta || !nuevoReqTexto.trim()}
+              onClick={() => {
+                const texto = nuevoReqTexto.trim();
+                if (!texto) return;
+                setNuevoReqTexto("");
+                void guardarMetaArquitectura({
+                  requerimientos: [
+                    ...meta.requerimientos,
+                    { id: `req-${Date.now().toString(36)}`, tipo: nuevoReqTipo, texto },
+                  ],
+                });
+              }}
+            >
+              <Plus size={12} /> Añadir
+            </Boton>
+          </div>
+        </div>
+
+        <div className="rounded-2xl border border-line bg-surface/60 p-4 grid gap-3 content-start">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <HelpCircle size={15} className="text-warn" />
+              <h3 className="text-sm font-semibold">Decisiones y preguntas abiertas</h3>
+            </div>
+            <span className="font-mono text-[11px] text-faint">
+              {meta.preguntas.filter((p) => !p.respondida).length} abierta(s)
+            </span>
+          </div>
+
+          {meta.preguntas.length === 0 ? (
+            <p className="text-xs text-faint">
+              Sin decisiones pendientes. Registra preguntas técnicas aquí para resolverlas con el equipo.
+            </p>
+          ) : (
+            <div className="grid gap-2 max-h-64 overflow-y-auto pr-1">
+              {meta.preguntas.map((preg) => {
+                const resuelta = Boolean(preg.respondida);
+                const respuestaActual =
+                  preg.respuesta || (typeof preg.respondida === "string" ? preg.respondida : "");
+                return (
+                  <div
+                    key={preg.id}
+                    className={`rounded-xl border p-2.5 text-xs grid gap-1.5 ${
+                      resuelta ? "border-live/35 bg-live/10" : "border-line bg-raised/60"
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="font-medium text-ink">{preg.texto}</span>
+                      {resuelta && <CheckCircle2 size={14} className="shrink-0 text-live" />}
+                    </div>
+                    {respuestaActual ? (
+                      <p className="text-muted">Decisión: {respuestaActual}</p>
+                    ) : (
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="text"
+                          placeholder="Escribir decisión acordada…"
+                          value={borradorRespuestas[preg.id] ?? ""}
+                          onChange={(e) =>
+                            setBorradorRespuestas((prev) => ({ ...prev, [preg.id]: e.target.value }))
+                          }
+                          className="min-w-0 flex-1 rounded-lg border border-line bg-canvas px-2 py-1 text-xs text-ink"
+                        />
+                        <Boton
+                          tamano="sm"
+                          variante="fantasma"
+                          disabled={guardandoMeta || !(borradorRespuestas[preg.id] ?? "").trim()}
+                          onClick={() => {
+                            const resp = (borradorRespuestas[preg.id] ?? "").trim();
+                            if (!resp) return;
+                            void guardarMetaArquitectura({
+                              preguntas: meta.preguntas.map((p) =>
+                                p.id === preg.id ? { ...p, respondida: true, respuesta: resp } : p,
+                              ),
+                            });
+                          }}
+                        >
+                          Resolver
+                        </Boton>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          <div className="flex items-center gap-2 pt-2 border-t border-line">
+            <input
+              type="text"
+              placeholder="Nueva pregunta o decisión técnica…"
+              value={nuevaPreguntaTexto}
+              onChange={(e) => setNuevaPreguntaTexto(e.target.value)}
+              className="min-w-0 flex-1 rounded-lg border border-line bg-canvas px-2.5 py-1.5 text-xs text-ink placeholder:text-faint"
+            />
+            <Boton
+              tamano="sm"
+              variante="fantasma"
+              disabled={guardandoMeta || !nuevaPreguntaTexto.trim()}
+              onClick={() => {
+                const texto = nuevaPreguntaTexto.trim();
+                if (!texto) return;
+                setNuevaPreguntaTexto("");
+                void guardarMetaArquitectura({
+                  preguntas: [
+                    ...meta.preguntas,
+                    { id: `preg-${Date.now().toString(36)}`, texto, respondida: false },
+                  ],
+                });
+              }}
+            >
+              <Plus size={12} /> Preguntar
+            </Boton>
+          </div>
+        </div>
       </div>
 
       {creando && (

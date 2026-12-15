@@ -103,7 +103,7 @@ export type DevUpArquitecturaJson = {
   nodos: DevUpNodoJson[];
   aristas: DevUpAristaJson[];
   requerimientos?: Array<{ id?: string; tipo?: string; texto: string }>;
-  preguntas?: Array<{ id?: string; texto: string; opciones?: string[]; respondida?: string | null }>;
+  preguntas?: Array<{ id?: string; texto: string; opciones?: string[]; respondida?: boolean | string | null; respuesta?: string }>;
 };
 
 /**
@@ -196,10 +196,86 @@ function capaYColorDesdeKind(
  * Exporta los nodos y enlaces del diagrama de `/infraestructura` al esquema
  * estándar `.devup/arquitectura.json` que lee DevUp Desktop.
  */
+export type RequerimientoArquitectura = {
+  id: string;
+  tipo: string;
+  texto: string;
+};
+
+export type PreguntaArquitectura = {
+  id: string;
+  texto: string;
+  opciones?: string[];
+  respondida?: boolean | string | null;
+  respuesta?: string;
+};
+
+/**
+ * Fusiona requerimientos por `id` sin perder existentes y actualizando texto/tipo
+ * cuando cambia en la nueva importación.
+ */
+export function fusionarRequerimientos(
+  actuales: RequerimientoArquitectura[],
+  entrantes: RequerimientoArquitectura[],
+): RequerimientoArquitectura[] {
+  const mapa = new Map<string, RequerimientoArquitectura>();
+  for (const r of actuales) {
+    if (r?.id && r?.texto) mapa.set(r.id, r);
+  }
+  for (const r of entrantes) {
+    if (!r?.id || !r?.texto) continue;
+    mapa.set(r.id, {
+      id: r.id.trim().slice(0, 80),
+      tipo: (r.tipo || "Funcional").trim().slice(0, 40),
+      texto: r.texto.trim().slice(0, 1000),
+    });
+  }
+  return [...mapa.values()];
+}
+
+/**
+ * Fusiona preguntas/decisiones abiertas por `id` preservando siempre el estado
+ * `respondida` y la `respuesta` que el equipo ya haya registrado en Web.
+ */
+export function fusionarPreguntas(
+  actuales: PreguntaArquitectura[],
+  entrantes: PreguntaArquitectura[],
+): PreguntaArquitectura[] {
+  const mapa = new Map<string, PreguntaArquitectura>();
+  for (const p of actuales) {
+    if (p?.id && p?.texto) mapa.set(p.id, p);
+  }
+  for (const p of entrantes) {
+    if (!p?.id || !p?.texto) continue;
+    const prev = mapa.get(p.id);
+    if (prev) {
+      mapa.set(p.id, {
+        id: prev.id,
+        texto: p.texto.trim().slice(0, 1000),
+        respondida: prev.respondida || Boolean(p.respondida),
+        respuesta: prev.respuesta || p.respuesta,
+      });
+    } else {
+      mapa.set(p.id, {
+        id: p.id.trim().slice(0, 80),
+        texto: p.texto.trim().slice(0, 1000),
+        respondida: Boolean(p.respondida),
+        ...(p.respuesta ? { respuesta: p.respuesta.trim().slice(0, 2000) } : {}),
+      });
+    }
+  }
+  return [...mapa.values()];
+}
+
 export function diagramaADevUpJson(
   titulo: string,
   nodes: Array<{ id: string; kind: TipoNodoArquitectura; name: string; description: string }>,
   links: Array<{ sourceId: string; targetId: string; label: string }>,
+  meta?: {
+    titulo?: string;
+    requerimientos?: RequerimientoArquitectura[];
+    preguntas?: PreguntaArquitectura[];
+  },
 ): DevUpArquitecturaJson {
   const usados = new Set<string>();
   const idDevUpPorUuid = new Map<string, string>();
@@ -229,11 +305,11 @@ export function diagramaADevUpJson(
 
   return {
     version: 1,
-    titulo: titulo || "Arquitectura DevUP",
+    titulo: meta?.titulo?.trim() || titulo || "Arquitectura DevUP",
     actualizadoEn: new Date().toISOString(),
     nodos,
     aristas,
-    requerimientos: [],
-    preguntas: [],
+    requerimientos: meta?.requerimientos ?? [],
+    preguntas: meta?.preguntas ?? [],
   };
 }

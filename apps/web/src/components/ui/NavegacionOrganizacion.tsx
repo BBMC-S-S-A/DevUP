@@ -1,4 +1,5 @@
 import {
+  BookOpen,
   Code2,
   Database,
   GitBranch,
@@ -114,6 +115,7 @@ export function NavegacionOrganizacion({
             ]
           : []),
         { href: `${base}/infraestructura`, icono: <Server size={14} />, texto: "Infraestructura" },
+        { href: `${base}/cerebro`, icono: <BookOpen size={14} />, texto: "Cerebro PKM" },
         { href: `${base}/base-de-datos`, icono: <Database size={14} />, texto: "Base de datos" },
         { href: `${base}/integraciones`, icono: <Plug size={14} />, texto: "Integraciones" },
         // Va la última porque es la portada de las dos de arriba, no una

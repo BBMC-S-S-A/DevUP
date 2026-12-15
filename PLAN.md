@@ -23,3 +23,10 @@ Stack: Next.js 15 + Cloudflare Workers (OpenNext) + Fastify + PostgreSQL 18 (RLS
 - [x] Deduplicación de archivos en Biblioteca S3 por hash SHA-256
 - [x] Replicar tablero editable de Inicio, Guardrails/Zona Dev y aviso de consola local en el interior de Web
 - [x] Activar enlaces reales de descarga `.exe` / `.dmg` en `/precios` apuntando a GitHub Releases
+
+## Fase 4 · Proyectos Multi-Repo, Cerebro PKM en Nube y Adaptación G-Tech / Gestek v2
+- [x] Migración `0075_proyectos_multirepo_y_cerebro.sql` con RLS e `isolation.test.ts` (`tasks.repo_slug`, `tasks.checklist`, `workspace_notes`, `workspace_architecture_meta`, `workspace_linked_repos`)
+- [x] Sincronización enriquecida `PLAN.md` ↔ Tablero Web y Cronograma/Gantt (`[-]` en curso, `#tags`, `@YYYY-MM-DD`, `!prioridad`, sub-checklists, `repoSlug` sin colisiones y progreso por fase)
+- [x] Cerebro PKM en la nube (`/app/w/[workspaceId]/cerebro`) con `docs/notas/*.md` deduplicadas por SHA-256, `[[wikilinks]]` navegables, vista previa SVG de Mermaid y grafo interactivo
+- [x] Persistencia y panel interactivo de `requerimientos` y `preguntas` abiertas de `.devup/arquitectura.json` en `/infraestructura` (reutilizando `architecture_nodes.imported_from`)
+- [x] Resumen Ejecutivo del Plan y Repositorios Vinculados (`1 Workspace ↔ N Repos`) en `/panel` del workspace web

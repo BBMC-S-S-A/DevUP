@@ -3,6 +3,7 @@
 import {
   AlertTriangle,
   CalendarClock,
+  CheckSquare,
   ChevronDown,
   KanbanSquare,
   GitBranch,
@@ -79,9 +80,13 @@ function tonoVencimiento(dueDate: string, hoy: string): string {
 export function TaskBoard({
   workspaceId,
   organizationId,
+  repoFiltro = "",
+  faseFiltro = "",
 }: {
   workspaceId: string;
   organizationId: string;
+  repoFiltro?: string;
+  faseFiltro?: string;
 }) {
   /**
    * El tablero, ya por la capa de datos.
@@ -372,12 +377,20 @@ export function TaskBoard({
   // de cada columna seguirían hablando del tablero entero mientras la pantalla
   // enseña un trozo — un tablero diciendo «7» encima de una columna con dos
   // tarjetas. Todo lo de debajo trabaja sobre `visibles`.
+  const faseNorm = faseFiltro.trim().toLowerCase();
+  const repoNorm = repoFiltro.trim().toLowerCase();
+
   const filtra = (t: Task) =>
     (area === null || t.categoryId === area) &&
-    (categorias.length === 0 || t.tags.some((g) => categorias.includes(g.id)));
+    (categorias.length === 0 || t.tags.some((g) => categorias.includes(g.id))) &&
+    (!repoNorm || (t.repoSlug || "").toLowerCase() === repoNorm) &&
+    (!faseNorm ||
+      t.tags.some((g) => g.name.toLowerCase() === faseNorm) ||
+      (t.repoSlug || "").toLowerCase() === faseNorm ||
+      (faseNorm === "general" && !t.repoSlug && t.tags.length === 0));
 
   const visibles =
-    area === null && categorias.length === 0
+    area === null && categorias.length === 0 && !repoNorm && !faseNorm
       ? columns
       : columns.map((c) => ({ ...c, tasks: c.tasks.filter(filtra) }));
 
@@ -831,8 +844,28 @@ export function TaskBoard({
                           {(task.tags.length > 0 ||
                             task.adjuntos > 0 ||
                             task.ramas.length > 0 ||
-                            task.evidencias > 0) && (
+                            task.evidencias > 0 ||
+                            Boolean(task.repoSlug) ||
+                            (Array.isArray(task.checklist) && task.checklist.length > 0)) && (
                             <span className="mt-2 flex flex-wrap items-center gap-1">
+                              {task.repoSlug && (
+                                <span
+                                  title={`Repositorio: ${task.repoSlug}`}
+                                  className="inline-flex items-center gap-1 rounded-full border border-accent/35 bg-accent-soft/45 px-1.5 py-0.5 font-mono text-[10px] text-accent"
+                                >
+                                  <GitBranch size={9} className="shrink-0" />
+                                  {task.repoSlug}
+                                </span>
+                              )}
+                              {Array.isArray(task.checklist) && task.checklist.length > 0 && (
+                                <span
+                                  title="Avance de subtareas"
+                                  className="inline-flex items-center gap-1 rounded-full border border-live/35 bg-live/10 px-1.5 py-0.5 font-mono text-[10px] text-live"
+                                >
+                                  <CheckSquare size={9} className="shrink-0" />
+                                  {task.checklist.filter((c) => c.hecha).length}/{task.checklist.length}
+                                </span>
+                              )}
                               {task.tags.map((tag) => (
                                 <TagBadge key={tag.id} tag={tag} />
                               ))}
@@ -1168,6 +1201,10 @@ function TaskDialog({
   const [assigneeId, setAssigneeId] = useState(task?.assigneeId ?? "");
   const [dueDate, setDueDate] = useState(task?.dueDate ?? "");
   const [tagIds, setTagIds] = useState(task?.tags.map((t) => t.id) ?? []);
+  const [checklist, setChecklist] = useState<Array<{ id: string; texto: string; hecha: boolean }>>(
+    Array.isArray(task?.checklist) ? task.checklist : [],
+  );
+  const [nuevaSubtarea, setNuevaSubtarea] = useState("");
   const [ficha, setFicha] = useState<CamposDeFicha>({
     tipo: task?.tipo ?? "",
     prioridad: task?.prioridad ?? 1,
@@ -1226,6 +1263,7 @@ function TaskDialog({
               categoryId: ficha.categoryId || null,
               contexto: ficha.contexto,
               criterio: ficha.criterio,
+              checklist,
             };
             if (task) {
               await api.patch(`/tasks/${task.id}`, campos);
@@ -1300,6 +1338,90 @@ function TaskDialog({
               className={`${nativo} font-mono tabular-nums`}
             />
           </label>
+        </div>
+
+        {/* Subtareas / Checklist editable (migración 0075) */}
+        <div className="rounded-xl border border-line bg-raised/40 p-3 space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-display text-[10px] font-semibold uppercase tracking-[0.16em] text-faint flex items-center gap-1.5">
+              <CheckSquare size={12} className="text-accent" />
+              Checklist ({checklist.filter((c) => c.hecha).length}/{checklist.length})
+            </span>
+            {task?.repoSlug && (
+              <span className="inline-flex items-center gap-1 rounded-full border border-accent/35 bg-accent-soft/45 px-2 py-0.5 font-mono text-[10px] text-accent">
+                <GitBranch size={10} /> {task.repoSlug}
+              </span>
+            )}
+          </div>
+
+          {checklist.length > 0 && (
+            <div className="space-y-1.5">
+              {checklist.map((item) => (
+                <div key={item.id} className="flex items-center gap-2 text-xs">
+                  <input
+                    type="checkbox"
+                    checked={item.hecha}
+                    onChange={() =>
+                      setChecklist((prev) =>
+                        prev.map((c) => (c.id === item.id ? { ...c, hecha: !c.hecha } : c)),
+                      )
+                    }
+                    className="accent-[var(--c-accent)] cursor-pointer"
+                  />
+                  <span className={`flex-1 ${item.hecha ? "line-through text-faint" : "text-ink"}`}>
+                    {item.texto}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setChecklist((prev) => prev.filter((c) => c.id !== item.id))}
+                    className="text-faint hover:text-danger cursor-pointer p-0.5"
+                    aria-label={`Quitar subtarea ${item.texto}`}
+                  >
+                    <Trash2 size={11} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <div className="flex items-center gap-1.5 pt-1">
+            <input
+              type="text"
+              value={nuevaSubtarea}
+              onChange={(e) => setNuevaSubtarea(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  const txt = nuevaSubtarea.trim();
+                  if (!txt) return;
+                  setChecklist((prev) => [
+                    ...prev,
+                    { id: `sub-${Date.now().toString(36)}-${prev.length + 1}`, texto: txt.slice(0, 200), hecha: false },
+                  ]);
+                  setNuevaSubtarea("");
+                }
+              }}
+              placeholder="Añadir subtarea y pulsar Enter…"
+              className="flex-1 rounded-lg border border-line bg-canvas px-2.5 py-1 text-xs text-ink placeholder:text-faint focus:border-accent focus:outline-none"
+            />
+            <Boton
+              type="button"
+              tamano="sm"
+              variante="fantasma"
+              disabled={!nuevaSubtarea.trim()}
+              onClick={() => {
+                const txt = nuevaSubtarea.trim();
+                if (!txt) return;
+                setChecklist((prev) => [
+                  ...prev,
+                  { id: `sub-${Date.now().toString(36)}-${prev.length + 1}`, texto: txt.slice(0, 200), hecha: false },
+                ]);
+                setNuevaSubtarea("");
+              }}
+            >
+              <Plus size={12} /> Añadir
+            </Boton>
+          </div>
         </div>
 
         {tags.length > 0 && (

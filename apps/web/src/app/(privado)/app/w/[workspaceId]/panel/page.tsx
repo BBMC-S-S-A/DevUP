@@ -1,9 +1,13 @@
 "use client";
 
 import {
+  BookOpen,
   CalendarClock,
   ClipboardList,
+  GitBranch,
+  KanbanSquare,
   Music,
+  Plus,
   Server,
   TriangleAlert,
 } from "lucide-react";
@@ -20,9 +24,11 @@ import {
   type EstadoDespliegue,
   type OrganizationMember,
   type Presencia,
+  type ResumenPlanWorkspace,
   type Workspace,
+  api,
 } from "@/lib/api";
-import { useRecurso } from "@/lib/datos";
+import { invalidar, useRecurso } from "@/lib/datos";
 import { useSession } from "@/lib/session";
 import { useSpotify } from "@/lib/spotify/SpotifyProvider";
 import { tinte } from "@/lib/tinte";
@@ -164,6 +170,29 @@ export default function PanelPage() {
   const miembros = useRecurso<{ members: OrganizationMember[] }>(
     orgId ? `/organizations/${orgId}/members` : null,
   );
+  const claveResumenPlan = `/workspaces/${workspaceId}/plan/resumen`;
+  const resumenPlan = useRecurso<ResumenPlanWorkspace>(claveResumenPlan);
+  const [vinculandoRepo, setVinculandoRepo] = useState(false);
+  const [nuevoRepoSlug, setNuevoRepoSlug] = useState("");
+  const [nuevoRepoNombre, setNuevoRepoNombre] = useState("");
+  const [nuevoRepoRol, setNuevoRepoRol] = useState<"frontend" | "backend" | "mobile" | "infra" | "docs" | "fullstack">("frontend");
+  const [nuevoRepoRama, setNuevoRepoRama] = useState("main");
+
+  async function guardarRepoVinculado() {
+    const slug = nuevoRepoSlug.trim();
+    const name = nuevoRepoNombre.trim() || slug;
+    if (!slug) return;
+    await api.post(`/workspaces/${workspaceId}/linked-repos`, {
+      slug,
+      name,
+      role: nuevoRepoRol,
+      activeBranch: nuevoRepoRama.trim() || "main",
+    });
+    setNuevoRepoSlug("");
+    setNuevoRepoNombre("");
+    setVinculandoRepo(false);
+    invalidar(claveResumenPlan);
+  }
 
   if (espacio.error) {
     return (
@@ -267,6 +296,141 @@ export default function PanelPage() {
           </p>
         </div>
       </header>
+
+      {/* Bloque 5 · Resumen Ejecutivo del Plan y Repositorios Vinculados */}
+      {resumenPlan.datos && (
+        <section className="capa-flotante shrink-0 rounded-2xl p-4 grid gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3 flex-wrap">
+              <Rotulo>Estado del Plan</Rotulo>
+              <span className="font-mono text-xs font-semibold text-ink">
+                {resumenPlan.datos.progresoGlobal.hechas}/{resumenPlan.datos.progresoGlobal.total} tareas (
+                {resumenPlan.datos.progresoGlobal.porcentaje}%)
+              </span>
+              {resumenPlan.datos.progresoGlobal.enCurso > 0 && (
+                <span className="rounded-full border border-accent/40 bg-accent-soft/50 px-2 py-0.5 font-mono text-[10px] text-accent">
+                  {resumenPlan.datos.progresoGlobal.enCurso} en curso
+                </span>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5 text-xs">
+              <Link
+                href={`/app/w/${workspaceId}/board`}
+                className="presionable inline-flex items-center gap-1.5 rounded-full border border-line bg-raised px-3 py-1 text-ink hover:border-accent"
+              >
+                <KanbanSquare size={12} className="text-accent" /> Tablero / Gantt
+              </Link>
+              <Link
+                href={`/app/w/${workspaceId}/infraestructura`}
+                className="presionable inline-flex items-center gap-1.5 rounded-full border border-line bg-raised px-3 py-1 text-ink hover:border-accent"
+              >
+                <Server size={12} className="text-accent" /> Arquitectura ({resumenPlan.datos.conteos.nodosArquitectura} ·{" "}
+                {resumenPlan.datos.conteos.requerimientos} req)
+              </Link>
+              <Link
+                href={`/app/w/${workspaceId}/cerebro`}
+                className="presionable inline-flex items-center gap-1.5 rounded-full border border-line bg-raised px-3 py-1 text-ink hover:border-accent"
+              >
+                <BookOpen size={12} className="text-accent" /> Cerebro ({resumenPlan.datos.conteos.notas})
+              </Link>
+            </div>
+          </div>
+
+          {resumenPlan.datos.progresoGlobal.total > 0 && (
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-raised">
+              <div
+                className="h-full rounded-full bg-accent transition-all"
+                style={{ width: `${resumenPlan.datos.progresoGlobal.porcentaje}%` }}
+              />
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {resumenPlan.datos.fases.slice(0, 8).map((f) => (
+                <span
+                  key={f.etiqueta}
+                  className="inline-flex items-center gap-1 rounded-lg border border-line bg-canvas/70 px-2 py-0.5 font-mono text-[10px] text-muted"
+                >
+                  <strong className="text-ink">{f.etiqueta}</strong> {f.hechas}/{f.total}
+                </span>
+              ))}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              {resumenPlan.datos.repos.map((r) => (
+                <span
+                  key={r.id}
+                  className="inline-flex items-center gap-1 rounded-full border border-accent/35 bg-accent-soft/35 px-2.5 py-0.5 font-mono text-[10px] text-ink"
+                  title={r.lastSyncedAt ? `Último sync: ${new Date(r.lastSyncedAt).toLocaleString()}` : "Sin sincronizar aún"}
+                >
+                  <GitBranch size={10} className="text-accent" />
+                  {r.slug}
+                  <span className="text-faint">({r.activeBranch})</span>
+                  {typeof r.tareasTotal === "number" && r.tareasTotal > 0 && (
+                    <span className="text-live">
+                      {r.tareasHechas}/{r.tareasTotal}
+                    </span>
+                  )}
+                </span>
+              ))}
+              <button
+                type="button"
+                onClick={() => setVinculandoRepo((v) => !v)}
+                className="inline-flex items-center gap-1 rounded-full border border-dashed border-line-strong px-2.5 py-0.5 font-mono text-[10px] text-muted hover:text-ink cursor-pointer"
+              >
+                <Plus size={10} /> Vincular repo
+              </button>
+            </div>
+          </div>
+
+          {vinculandoRepo && (
+            <div className="flex flex-wrap items-center gap-2 border-t border-line pt-2.5 text-xs">
+              <input
+                type="text"
+                placeholder="slug (ej. gestor-eventos-frontend)"
+                value={nuevoRepoSlug}
+                onChange={(e) => setNuevoRepoSlug(e.target.value)}
+                className="w-52 rounded-lg border border-line bg-canvas px-2.5 py-1 text-xs text-ink"
+              />
+              <input
+                type="text"
+                placeholder="Nombre visible"
+                value={nuevoRepoNombre}
+                onChange={(e) => setNuevoRepoNombre(e.target.value)}
+                className="w-40 rounded-lg border border-line bg-canvas px-2.5 py-1 text-xs text-ink"
+              />
+              <select
+                value={nuevoRepoRol}
+                onChange={(e) => setNuevoRepoRol(e.target.value as typeof nuevoRepoRol)}
+                className="rounded-lg border border-line bg-canvas px-2 py-1 text-xs text-ink"
+              >
+                <option value="frontend">frontend</option>
+                <option value="backend">backend</option>
+                <option value="mobile">mobile</option>
+                <option value="infra">infra</option>
+                <option value="docs">docs</option>
+                <option value="fullstack">fullstack</option>
+              </select>
+              <input
+                type="text"
+                placeholder="rama (ej. update)"
+                value={nuevoRepoRama}
+                onChange={(e) => setNuevoRepoRama(e.target.value)}
+                className="w-28 rounded-lg border border-line bg-canvas px-2.5 py-1 text-xs text-ink"
+              />
+              <button
+                type="button"
+                onClick={() => void guardarRepoVinculado()}
+                className="rounded-lg bg-accent px-3 py-1 text-xs font-semibold text-white cursor-pointer hover:brightness-110"
+              >
+                Guardar
+              </button>
+            </div>
+          )}
+        </section>
+      )}
 
       <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 lg:grid-cols-[1fr_1fr_21rem]">
         {/* Te espera */}

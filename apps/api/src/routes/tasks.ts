@@ -8,8 +8,11 @@ import { detalleDeRama, ramasDe } from "../lib/ramas.js";
 import { type Procedencia, anotar, recorta } from "../lib/actividad.js";
 import {
   calcularDiferenciasPlan,
+  clasificarColumnasTablero,
   generarPlanMarkdown,
+  normalizarSlugTag,
   parsearPlanMarkdown,
+  type ItemChecklistPlan,
 } from "../lib/plan-md.js";
 import { announceBoardChange } from "../realtime/signaling.js";
 import { notificar } from "./notifications.js";
@@ -22,6 +25,7 @@ const TASK_COLUMNS = `
   t.due_date as "dueDate", t.created_at as "createdAt", t.updated_at as "updatedAt",
   t.category_id as "categoryId",
   t.tipo, t.prioridad, t.contexto, t.criterio,
+  t.repo_slug as "repoSlug", t.checklist,
   p.display_name as "assigneeName",
   -- Las ramas viajan enteras en el tablero y no solo contadas: son dos o tres
   -- por tarjeta como mucho, y saber EN CUÁL se está tocando algo es justo lo
@@ -291,8 +295,20 @@ export async function taskRoutes(app: FastifyInstance): Promise<void> {
   app.get("/workspaces/:workspaceId/plan/export", async (request) => {
     const userId = requireUser(request);
     const { workspaceId } = parseParams(z.object({ workspaceId: uuid }), request.params);
+    const { repoSlug } = parseQuery(
+      z.object({ repoSlug: z.string().trim().max(64).optional() }),
+      request.query,
+    );
 
     return withUser(userId, async (db) => {
+      const slugNorm = repoSlug ? normalizarSlugTag(repoSlug) : "";
+      const taskParams: unknown[] = [workspaceId];
+      let whereTasks = "t.workspace_id = $1";
+      if (slugNorm) {
+        taskParams.push(slugNorm);
+        whereTasks += ` and t.repo_slug = $2`;
+      }
+
       const [{ rows: ws }, { rows: columns }, { rows: tasks }] = await Promise.all([
         db.query<{ name: string }>("select name from workspaces where id = $1", [workspaceId]),
         db.query<{ id: string; name: string; isTerminal: boolean }>(
@@ -300,10 +316,28 @@ export async function taskRoutes(app: FastifyInstance): Promise<void> {
             where workspace_id = $1 order by position, created_at`,
           [workspaceId],
         ),
-        db.query<{ id: string; columnId: string; title: string }>(
-          `select id, column_id as "columnId", title from tasks
-            where workspace_id = $1 order by position, created_at`,
-          [workspaceId],
+        db.query<{
+          id: string;
+          columnId: string;
+          title: string;
+          repoSlug: string;
+          dueDate: string | null;
+          prioridad: number;
+          checklist: ItemChecklistPlan[];
+          tags: string[];
+        }>(
+          `select t.id, t.column_id as "columnId", t.title, t.repo_slug as "repoSlug",
+                  t.due_date::text as "dueDate", t.prioridad, t.checklist,
+                  coalesce(
+                    (select array_agg(g.name order by g.name)
+                       from task_tags tt join tags g on g.id = tt.tag_id
+                      where tt.task_id = t.id),
+                    '{}'::text[]
+                  ) as tags
+             from tasks t
+            where ${whereTasks}
+            order by t.position, t.created_at`,
+          taskParams,
         ),
       ]);
       if (!ws[0]) throw notFound("workspace no encontrado");
@@ -312,27 +346,41 @@ export async function taskRoutes(app: FastifyInstance): Promise<void> {
   });
 
   /**
-   * Sincronización bidireccional `PLAN.md` ↔ Tablero Web en un solo viaje HTTP.
+   * Sincronización bidireccional enriquecida `PLAN.md` ↔ Tablero Web en un solo viaje HTTP.
    *
-   * - Sube tareas nuevas del `PLAN.md` (a la primera columna abierta, o directo
-   *   a la columna terminal si ya venían marcadas `[x]`).
-   * - Mueve a columna terminal las tareas del tablero marcadas `[x]` en `PLAN.md`.
-   * - Devuelve `porTacharEnLocal` (hechas en Web que siguen `[ ]` en local) y
-   *   `nuevasDesdeNube` (creadas en Web que aún no figuran en `PLAN.md`).
+   * Soporta `repoSlug` (multi-repo sin colisiones), 3 estados (`[ ]`/`[-]`/`[x]`),
+   * `#tags` (creados/reutilizados en `tags` sin mezclar `task_categories`),
+   * `@YYYY-MM-DD` (`due_date`), `!prioridad` (`tasks.prioridad`) y sub-checklists.
    */
   app.post("/workspaces/:workspaceId/plan/sync", async (request) => {
     const userId = requireUser(request);
     const { workspaceId } = parseParams(z.object({ workspaceId: uuid }), request.params);
+    const itemChecklistZ = z.object({
+      id: z.string().trim().min(1).max(60),
+      texto: z.string().trim().min(1).max(200),
+      hecha: z.boolean(),
+    });
     const body = parseBody(
       z
         .object({
-          markdown: z.string().max(200_000).optional(),
+          markdown: z.string().max(250_000).optional(),
+          repoSlug: z.string().trim().max(64).optional(),
+          repoName: z.string().trim().max(120).optional(),
+          repoRole: z
+            .enum(["frontend", "backend", "mobile", "infra", "docs", "fullstack", "otro"])
+            .optional(),
+          activeBranch: z.string().trim().max(100).optional(),
           tareas: z
             .array(
               z.object({
                 texto: z.string().trim().min(1).max(300),
                 hecha: z.boolean(),
+                estado: z.enum(["pendiente", "en_curso", "hecha"]).optional(),
                 fase: z.string().trim().max(120).optional(),
+                tags: z.array(z.string().trim().min(1).max(40)).max(12).optional(),
+                dueDate: z.string().date().nullish(),
+                prioridad: prioridadZ.optional(),
+                checklist: z.array(itemChecklistZ).max(40).optional(),
               }),
             )
             .max(500)
@@ -344,45 +392,119 @@ export async function taskRoutes(app: FastifyInstance): Promise<void> {
       request.body,
     );
 
+    const repoSlug = body.repoSlug ? normalizarSlugTag(body.repoSlug) : "";
     const tareasPlan =
       body.tareas && body.tareas.length > 0
         ? body.tareas
         : parsearPlanMarkdown(body.markdown ?? "");
 
     return withUser(userId, async (db) => {
-      const [{ rows: columns }, { rows: tasks }] = await Promise.all([
+      const [{ rows: wsRows }, { rows: columns }, { rows: tasks }] = await Promise.all([
+        db.query<{ organization_id: string }>(
+          "select organization_id from workspaces where id = $1",
+          [workspaceId],
+        ),
         db.query<{ id: string; name: string; isTerminal: boolean }>(
           `select id, name, is_terminal as "isTerminal" from task_columns
             where workspace_id = $1 order by position, created_at`,
           [workspaceId],
         ),
-        db.query<{ id: string; columnId: string; title: string }>(
-          `select id, column_id as "columnId", title from tasks
-            where workspace_id = $1 order by position, created_at`,
+        db.query<{
+          id: string;
+          columnId: string;
+          title: string;
+          repoSlug: string;
+          dueDate: string | null;
+          prioridad: number;
+          checklist: ItemChecklistPlan[];
+          tags: string[];
+        }>(
+          `select t.id, t.column_id as "columnId", t.title, t.repo_slug as "repoSlug",
+                  t.due_date::text as "dueDate", t.prioridad, t.checklist,
+                  coalesce(
+                    (select array_agg(g.name order by g.name)
+                       from task_tags tt join tags g on g.id = tt.tag_id
+                      where tt.task_id = t.id),
+                    '{}'::text[]
+                  ) as tags
+             from tasks t
+            where t.workspace_id = $1
+            order by t.position, t.created_at`,
           [workspaceId],
         ),
       ]);
 
-      const columnaInicial = columns.find((c) => !c.isTerminal) ?? columns[0];
-      const columnaTerminal =
-        columns.find(
-          (c) => c.isTerminal || /^(hecho|done|completad|terminad)/i.test(c.name.trim()),
-        ) ?? null;
+      const orgId = wsRows[0]?.organization_id;
+      if (!orgId) throw notFound("workspace no encontrado");
+
+      const { inicial: columnaInicial, enCurso: columnaEnCurso, terminal: columnaTerminal } =
+        clasificarColumnasTablero(columns);
 
       if (!columnaInicial) {
         return {
           creadasEnNube: 0,
           cerradasEnNube: 0,
+          enCursoEnNube: 0,
+          actualizadasEnNube: 0,
           porTacharEnLocal: [],
           nuevasDesdeNube: [],
         };
       }
 
-      const diff = calcularDiferenciasPlan(tareasPlan, tasks, columns);
+      // Resolver o crear etiquetas de la organización (tags, NUNCA task_categories)
+      const resolverTagIds = async (nombres: string[]): Promise<string[]> => {
+        const unicos = [...new Set(nombres.map((n) => normalizarSlugTag(n)).filter(Boolean))].slice(0, 12);
+        if (unicos.length === 0) return [];
+        const ids: string[] = [];
+        const { rows: existentes } = await db.query<{ id: string; name: string }>(
+          "select id, lower(name) as name from tags where organization_id = $1 and lower(name) = any($2::text[])",
+          [orgId, unicos],
+        );
+        const mapa = new Map(existentes.map((r) => [r.name, r.id]));
+        for (const nombre of unicos) {
+          const ya = mapa.get(nombre);
+          if (ya) {
+            ids.push(ya);
+            continue;
+          }
+          try {
+            const { rows: creado } = await db.query<{ id: string }>(
+              `insert into tags (organization_id, name, created_by)
+               values ($1, $2, $3)
+               on conflict do nothing
+               returning id`,
+              [orgId, nombre, userId],
+            );
+            if (creado[0]?.id) {
+              mapa.set(nombre, creado[0].id);
+              ids.push(creado[0].id);
+            } else {
+              const { rows: retry } = await db.query<{ id: string }>(
+                "select id from tags where organization_id = $1 and lower(name) = $2 limit 1",
+                [orgId, nombre],
+              );
+              if (retry[0]?.id) ids.push(retry[0].id);
+            }
+          } catch {
+            // Si el usuario no tiene permiso para crear tags en la org, continuar sin bloquear el sync
+          }
+        }
+        return ids;
+      };
+
+      const diff = calcularDiferenciasPlan(tareasPlan, tasks, columns, repoSlug);
 
       let creadasEnNube = 0;
       for (const item of diff.crearEnNube) {
-        const destino = item.hecha && columnaTerminal ? columnaTerminal.id : columnaInicial.id;
+        const estado = item.estado ?? (item.hecha ? "hecha" : "pendiente");
+        const destino =
+          estado === "hecha" && columnaTerminal
+            ? columnaTerminal.id
+            : estado === "en_curso" && columnaEnCurso
+              ? columnaEnCurso.id
+              : columnaInicial.id;
+        const nombresTags = [...(item.tags ?? []), ...(repoSlug ? [repoSlug] : [])];
+        const tagIds = await resolverTagIds(nombresTags);
         await crearTareaEnDb(
           db,
           {
@@ -391,8 +513,11 @@ export async function taskRoutes(app: FastifyInstance): Promise<void> {
             title: item.texto.slice(0, 200),
             description: item.fase ? `Sincronizada desde PLAN.md (${item.fase})` : "Sincronizada desde PLAN.md",
             assigneeId: null,
-            dueDate: null,
-            tagIds: [],
+            dueDate: item.dueDate ?? null,
+            tagIds,
+            prioridad: item.prioridad ?? 1,
+            repoSlug,
+            checklist: item.checklist ?? [],
             autor: userId,
           },
           request.log,
@@ -408,9 +533,72 @@ export async function taskRoutes(app: FastifyInstance): Promise<void> {
         }
       }
 
+      let enCursoEnNube = 0;
+      if (columnaEnCurso) {
+        for (const t of diff.moverEnCursoEnNube) {
+          await moverTareaEnDb(db, t.id, columnaEnCurso.id, null, { userId });
+          enCursoEnNube += 1;
+        }
+      }
+
+      let actualizadasEnNube = 0;
+      for (const upd of diff.actualizarMetaEnNube) {
+        await db.query(
+          `update tasks set
+             due_date  = coalesce($2::date, due_date),
+             prioridad = coalesce($3, prioridad),
+             checklist = case when $4::jsonb is not null then $4::jsonb else checklist end,
+             repo_slug = case when $5 <> '' and repo_slug = '' then $5 else repo_slug end
+           where id = $1`,
+          [
+            upd.id,
+            upd.dueDate ?? null,
+            upd.prioridad ?? null,
+            upd.checklist ? JSON.stringify(upd.checklist) : null,
+            upd.repoSlug ?? "",
+          ],
+        );
+        if (upd.tags && upd.tags.length > 0) {
+          const extraIds = await resolverTagIds(upd.tags);
+          await attachTaskTags(db, upd.id, extraIds);
+        }
+        announceBoardChange(workspaceId, "updated", upd.id);
+        actualizadasEnNube += 1;
+      }
+
+      // Registrar o actualizar el repositorio vinculado si llegó `repoSlug`
+      if (repoSlug) {
+        await db.query(
+          `insert into workspace_linked_repos
+             (workspace_id, organization_id, slug, name, role, active_branch, last_synced_at, created_by, updated_at)
+           values ($1, $2, $3, $4, $5, $6, now(), $7, now())
+           on conflict (workspace_id, slug)
+           do update set
+             name = case when $4 <> $3 then $4 else workspace_linked_repos.name end,
+             role = case when $8 then $5 else workspace_linked_repos.role end,
+             active_branch = case when $9 then $6 else workspace_linked_repos.active_branch end,
+             last_synced_at = now(),
+             updated_at = now()`,
+          [
+            workspaceId,
+            orgId,
+            repoSlug,
+            body.repoName?.trim() || repoSlug,
+            body.repoRole ?? (repoSlug.includes("back") ? "backend" : repoSlug.includes("front") ? "frontend" : "fullstack"),
+            body.activeBranch?.trim() || "main",
+            userId,
+            Boolean(body.repoRole),
+            Boolean(body.activeBranch),
+          ],
+        );
+      }
+
       return {
         creadasEnNube,
         cerradasEnNube,
+        enCursoEnNube,
+        actualizadasEnNube,
+        repoSlug,
         porTacharEnLocal: diff.porTacharEnLocal,
         nuevasDesdeNube: diff.nuevasDesdeNube,
       };
@@ -719,6 +907,17 @@ export async function taskRoutes(app: FastifyInstance): Promise<void> {
         prioridad: prioridadZ.optional(),
         contexto: z.string().trim().max(4000).default(""),
         criterio: z.string().trim().max(4000).default(""),
+        repoSlug: z.string().trim().max(64).default(""),
+        checklist: z
+          .array(
+            z.object({
+              id: z.string().trim().min(1).max(60),
+              texto: z.string().trim().min(1).max(200),
+              hecha: z.boolean(),
+            }),
+          )
+          .max(40)
+          .default([]),
       }),
       request.body,
     );
@@ -739,6 +938,8 @@ export async function taskRoutes(app: FastifyInstance): Promise<void> {
           prioridad: body.prioridad,
           contexto: body.contexto,
           criterio: body.criterio,
+          repoSlug: body.repoSlug,
+          checklist: body.checklist,
           autor: userId,
         },
         request.log,
@@ -768,6 +969,17 @@ export async function taskRoutes(app: FastifyInstance): Promise<void> {
         prioridad: prioridadZ.optional(),
         contexto: z.string().trim().max(4000).optional(),
         criterio: z.string().trim().max(4000).optional(),
+        repoSlug: z.string().trim().max(64).optional(),
+        checklist: z
+          .array(
+            z.object({
+              id: z.string().trim().min(1).max(60),
+              texto: z.string().trim().min(1).max(200),
+              hecha: z.boolean(),
+            }),
+          )
+          .max(40)
+          .optional(),
       }),
       request.body,
     );
@@ -808,7 +1020,9 @@ export async function taskRoutes(app: FastifyInstance): Promise<void> {
            tipo        = case when $10 then $11::public.task_kind else tipo end,
            prioridad   = coalesce($12, prioridad),
            contexto    = coalesce($13, contexto),
-           criterio    = coalesce($14, criterio)
+           criterio    = coalesce($14, criterio),
+           repo_slug   = coalesce($15, repo_slug),
+           checklist   = case when $16::jsonb is not null then $16::jsonb else checklist end
          where id = $1`,
         [
           taskId,
@@ -825,6 +1039,8 @@ export async function taskRoutes(app: FastifyInstance): Promise<void> {
           body.prioridad ?? null,
           body.contexto ?? null,
           body.criterio ?? null,
+          body.repoSlug !== undefined ? normalizarSlugTag(body.repoSlug) : null,
+          body.checklist ? JSON.stringify(body.checklist) : null,
         ],
       );
       if (rowCount === 0) throw notFound("tarea no encontrada");
@@ -1369,6 +1585,8 @@ export async function crearTareaEnDb(
     prioridad?: number;
     contexto?: string;
     criterio?: string;
+    repoSlug?: string;
+    checklist?: ItemChecklistPlan[];
     autor: string;
     /** Quién la crea de verdad: una persona, o un agente por la puerta MCP. */
     procedencia?: Procedencia;
@@ -1397,11 +1615,12 @@ export async function crearTareaEnDb(
   const { rows } = await db.query<{ id: string }>(
     `insert into tasks
        (workspace_id, column_id, title, description, assignee_id, due_date, position,
-        created_by, category_id, tipo, prioridad, contexto, criterio)
+        created_by, category_id, tipo, prioridad, contexto, criterio, repo_slug, checklist)
      values (
        $1, $2, $3, $4, $5, $6,
        coalesce((select max(position) from tasks where column_id = $2), 0) + $7,
-       $8, $9, $10::public.task_kind, coalesce($11, 1), coalesce($12, ''), coalesce($13, '')
+       $8, $9, $10::public.task_kind, coalesce($11, 1), coalesce($12, ''), coalesce($13, ''),
+       coalesce($14, ''), coalesce($15::jsonb, '[]'::jsonb)
      )
      returning id`,
     [
@@ -1418,6 +1637,8 @@ export async function crearTareaEnDb(
       datos.prioridad ?? null,
       datos.contexto ?? null,
       datos.criterio ?? null,
+      datos.repoSlug ? normalizarSlugTag(datos.repoSlug) : "",
+      JSON.stringify(datos.checklist ?? []),
     ],
   );
   const taskId = rows[0]!.id;

@@ -426,6 +426,10 @@ export type Task = {
   tags: Tag[];
   /** Cuantos archivos cuelgan de la tarea. Para el indicador de la tarjeta. */
   adjuntos: number;
+  /** Repositorio de origen en workspaces multi-repo (migración 0075). */
+  repoSlug?: string;
+  /** Sub-checklist estructurado sincronizado desde PLAN.md (migración 0075). */
+  checklist?: Array<{ id: string; texto: string; hecha: boolean }>;
 
   // --- La ficha de desarrollo (migración 0042) -------------------------------
   /** El área del tablero (0039). Nulo = sin clasificar. */
@@ -802,7 +806,102 @@ export type NodoArquitectura = {
   description: string;
   posX: number;
   posY: number;
+  importedFrom?: string | null;
   createdAt: string;
+};
+
+export type RequerimientoArquitectura = {
+  id: string;
+  tipo: string;
+  texto: string;
+};
+
+export type PreguntaArquitectura = {
+  id: string;
+  texto: string;
+  opciones?: string[];
+  respondida?: boolean | string | null;
+  respuesta?: string;
+};
+
+export type MetaArquitectura = {
+  titulo: string;
+  requerimientos: RequerimientoArquitectura[];
+  preguntas: PreguntaArquitectura[];
+  updatedAt?: string | null;
+};
+
+export type NotaResumenPkm = {
+  id: string;
+  repoSlug: string;
+  slug: string;
+  title: string;
+  links: string[];
+  sha256: string;
+  updatedAt: string;
+  excerpt: string;
+};
+
+export type NotaCompletaPkm = {
+  id: string;
+  repoSlug: string;
+  slug: string;
+  title: string;
+  contentMd: string;
+  links: string[];
+  sha256: string;
+  updatedAt: string;
+};
+
+export type GrafoNotasPkm = {
+  nodos: Array<{
+    id: string;
+    slug: string;
+    title: string;
+    repoSlug: string;
+    fantasma: boolean;
+    conexiones: number;
+  }>;
+  aristas: Array<{ origen: string; destino: string }>;
+};
+
+export type RepoVinculadoWorkspace = {
+  id: string;
+  slug: string;
+  name: string;
+  role: "frontend" | "backend" | "mobile" | "infra" | "docs" | "fullstack" | "otro";
+  remoteUrl: string;
+  defaultBranch?: string;
+  activeBranch: string;
+  lastSyncedAt: string | null;
+  tareasTotal?: number;
+  tareasHechas?: number;
+};
+
+export type ResumenPlanWorkspace = {
+  progresoGlobal: {
+    total: number;
+    hechas: number;
+    enCurso: number;
+    pendientes: number;
+    conFecha: number;
+    porcentaje: number;
+  };
+  fases: Array<{
+    etiqueta: string;
+    total: number;
+    hechas: number;
+    enCurso: number;
+    pendientes: number;
+    porcentaje: number;
+  }>;
+  repos: RepoVinculadoWorkspace[];
+  conteos: {
+    notas: number;
+    nodosArquitectura: number;
+    requerimientos: number;
+    preguntasAbiertas: number;
+  };
 };
 
 export type EnlaceArquitectura = {

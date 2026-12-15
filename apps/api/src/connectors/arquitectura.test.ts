@@ -4,6 +4,8 @@ import {
   alturaLibre,
   devupJsonAFusion,
   diagramaADevUpJson,
+  fusionarPreguntas,
+  fusionarRequerimientos,
   inferirTipoNodoDevUp,
   repartirEnColumnas,
 } from "./arquitectura.js";
@@ -164,6 +166,29 @@ console.log("\nConversión bidireccional .devup/arquitectura.json");
       exportado.nodos[1]?.capa === "datos" &&
       exportado.aristas.length === 1 &&
       exportado.aristas[0]?.etiqueta === "SQL",
+  );
+}
+
+{
+  const reqs = fusionarRequerimientos(
+    [{ id: "req-1", tipo: "Funcional", texto: "Viejo" }],
+    [
+      { id: "req-1", tipo: "Funcional", texto: "Actualizado" },
+      { id: "req-2", tipo: "No funcional", texto: "cPanel + MySQL" },
+    ],
+  );
+  check("fusionarRequerimientos conserva existentes y actualiza por id", reqs.length === 2 && reqs[0]!.texto === "Actualizado");
+
+  const pregs = fusionarPreguntas(
+    [{ id: "q1", texto: "¿BD?", respondida: true, respuesta: "MySQL 8" }],
+    [
+      { id: "q1", texto: "¿Base de datos?", respondida: false },
+      { id: "q2", texto: "¿Web NFC?" },
+    ],
+  );
+  check(
+    "fusionarPreguntas preserva respuestas ya guardadas en Web",
+    pregs.length === 2 && pregs[0]!.respondida === true && pregs[0]!.respuesta === "MySQL 8",
   );
 }
 

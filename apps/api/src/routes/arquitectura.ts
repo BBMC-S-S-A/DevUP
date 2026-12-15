@@ -5,12 +5,17 @@ import {
   ANCHO_COLUMNA,
   ALTO_FILA,
   MARGEN,
+  type PreguntaArquitectura,
+  type RequerimientoArquitectura,
   type TipoNodoArquitectura,
   alturaLibre,
   devupJsonAFusion,
   diagramaADevUpJson,
+  fusionarPreguntas,
+  fusionarRequerimientos,
   repartirEnColumnas,
 } from "../connectors/arquitectura.js";
+import { normalizarSlugTag } from "../lib/plan-md.js";
 import { fetchGithubFileContent, fetchGithubTree } from "../connectors/github.js";
 import { archivosQueImportan, leerRepositorio } from "../connectors/repositorio.js";
 import { leerTerraform, terraformDelArbol } from "../connectors/terraform.js";
@@ -42,7 +47,8 @@ const uuid = z.string().uuid();
 const KIND = z.enum(["servicio", "base_datos", "cola", "cache", "almacenamiento", "api_externa", "otro"]);
 
 const NODE_COLUMNS = `
-  id, kind, name, description, pos_x as "posX", pos_y as "posY", created_at as "createdAt"`;
+  id, kind, name, description, pos_x as "posX", pos_y as "posY",
+  imported_from as "importedFrom", created_at as "createdAt"`;
 
 const LINK_COLUMNS = `id, source_id as "sourceId", target_id as "targetId", label`;
 const LINK_COLUMNS_L = `l.id, l.source_id as "sourceId", l.target_id as "targetId", l.label`;
@@ -272,7 +278,7 @@ export async function arquitecturaRoutes(app: FastifyInstance): Promise<void> {
     const userId = requireUser(request);
     const { workspaceId } = parseParams(z.object({ workspaceId: uuid }), request.params);
     return withUser(userId, async (db) => {
-      const [nodes, links] = await Promise.all([
+      const [nodes, links, metaRes] = await Promise.all([
         db.query(
           `select ${NODE_COLUMNS} from architecture_nodes where workspace_id = $1 order by created_at`,
           [workspaceId],
@@ -285,8 +291,20 @@ export async function arquitecturaRoutes(app: FastifyInstance): Promise<void> {
             order by l.created_at`,
           [workspaceId],
         ),
+        db.query<{
+          titulo: string;
+          requerimientos: RequerimientoArquitectura[];
+          preguntas: PreguntaArquitectura[];
+          updatedAt: string;
+        }>(
+          `select titulo, requerimientos, preguntas, updated_at as "updatedAt"
+             from workspace_architecture_meta
+            where workspace_id = $1`,
+          [workspaceId],
+        ),
       ]);
-      return { nodes: nodes.rows, links: links.rows };
+      const meta = metaRes.rows[0] ?? { titulo: "", requerimientos: [], preguntas: [], updatedAt: null };
+      return { nodes: nodes.rows, links: links.rows, meta };
     });
   });
 
@@ -427,7 +445,7 @@ export async function arquitecturaRoutes(app: FastifyInstance): Promise<void> {
     const userId = requireUser(request);
     const { workspaceId } = parseParams(z.object({ workspaceId: uuid }), request.params);
     return withUser(userId, async (db) => {
-      const [{ rows: ws }, { rows: nodes }, { rows: links }] = await Promise.all([
+      const [{ rows: ws }, { rows: nodes }, { rows: links }, { rows: metaRows }] = await Promise.all([
         db.query<{ name: string }>(`select name from workspaces where id = $1`, [workspaceId]),
         db.query<{ id: string; kind: TipoNodoArquitectura; name: string; description: string }>(
           `select id, kind, name, description from architecture_nodes where workspace_id = $1 order by created_at`,
@@ -441,9 +459,17 @@ export async function arquitecturaRoutes(app: FastifyInstance): Promise<void> {
             order by l.created_at`,
           [workspaceId],
         ),
+        db.query<{
+          titulo: string;
+          requerimientos: RequerimientoArquitectura[];
+          preguntas: PreguntaArquitectura[];
+        }>(
+          `select titulo, requerimientos, preguntas from workspace_architecture_meta where workspace_id = $1`,
+          [workspaceId],
+        ),
       ]);
       if (!ws[0]) throw notFound("workspace no encontrado");
-      return diagramaADevUpJson(ws[0].name, nodes, links);
+      return diagramaADevUpJson(ws[0].name, nodes, links, metaRows[0]);
     });
   });
 
@@ -457,7 +483,8 @@ export async function arquitecturaRoutes(app: FastifyInstance): Promise<void> {
     const body = parseBody(
       z.object({
         version: z.number().int().min(1).default(1),
-        titulo: z.string().trim().max(120).optional(),
+        titulo: z.string().trim().max(160).optional(),
+        repoSlug: z.string().trim().max(64).optional(),
         reemplazar: z.boolean().default(false),
         nodos: z
           .array(
@@ -480,6 +507,28 @@ export async function arquitecturaRoutes(app: FastifyInstance): Promise<void> {
           )
           .max(TOPE_CONEXIONES)
           .default([]),
+        requerimientos: z
+          .array(
+            z.object({
+              id: z.string().trim().min(1).max(80),
+              tipo: z.string().trim().max(40).default("Funcional"),
+              texto: z.string().trim().min(1).max(1000),
+            }),
+          )
+          .max(200)
+          .default([]),
+        preguntas: z
+          .array(
+            z.object({
+              id: z.string().trim().min(1).max(80),
+              texto: z.string().trim().min(1).max(1000),
+              opciones: z.array(z.string().trim().max(160)).max(20).optional(),
+              respondida: z.union([z.boolean(), z.string().trim().max(400), z.null()]).optional(),
+              respuesta: z.string().trim().max(2000).optional(),
+            }),
+          )
+          .max(100)
+          .default([]),
       }),
       request.body,
     );
@@ -488,6 +537,8 @@ export async function arquitecturaRoutes(app: FastifyInstance): Promise<void> {
       nodos: body.nodos,
       aristas: body.aristas,
     });
+    const repoSlug = body.repoSlug ? normalizarSlugTag(body.repoSlug) : "";
+    const origenImport = repoSlug ? `devup:${repoSlug}` : "devup-json";
 
     return withUser(userId, async (db) => {
       const fusion = await fusionarArquitectura(
@@ -499,8 +550,62 @@ export async function arquitecturaRoutes(app: FastifyInstance): Promise<void> {
           conexiones,
           reemplazar: body.reemplazar,
         },
-        "devup-json",
+        origenImport,
       );
+
+      // Preservar y fusionar requerimientos y preguntas sin pisar las ya respondidas
+      const { rows: ws } = await db.query<{ organization_id: string }>(
+        "select organization_id from workspaces where id = $1",
+        [workspaceId],
+      );
+      let meta = { titulo: body.titulo ?? "", requerimientos: body.requerimientos, preguntas: body.preguntas };
+      if (ws[0]) {
+        const { rows: prevMeta } = await db.query<{
+          titulo: string;
+          requerimientos: RequerimientoArquitectura[];
+          preguntas: PreguntaArquitectura[];
+        }>(
+          "select titulo, requerimientos, preguntas from workspace_architecture_meta where workspace_id = $1",
+          [workspaceId],
+        );
+        const actualesReq = Array.isArray(prevMeta[0]?.requerimientos) ? prevMeta[0]!.requerimientos : [];
+        const actualesPreg = Array.isArray(prevMeta[0]?.preguntas) ? prevMeta[0]!.preguntas : [];
+        const reqFusionados = fusionarRequerimientos(actualesReq, body.requerimientos);
+        const pregFusionadas = fusionarPreguntas(actualesPreg, body.preguntas);
+        const tituloFinal = body.titulo?.trim() || prevMeta[0]?.titulo || "";
+
+        await db.query(
+          `insert into workspace_architecture_meta
+             (workspace_id, organization_id, titulo, requerimientos, preguntas, updated_by, updated_at)
+           values ($1, $2, $3, $4::jsonb, $5::jsonb, $6, now())
+           on conflict (workspace_id)
+           do update set
+             titulo = excluded.titulo,
+             requerimientos = excluded.requerimientos,
+             preguntas = excluded.preguntas,
+             updated_by = excluded.updated_by,
+             updated_at = now()`,
+          [
+            workspaceId,
+            ws[0].organization_id,
+            tituloFinal,
+            JSON.stringify(reqFusionados),
+            JSON.stringify(pregFusionadas),
+            userId,
+          ],
+        );
+        meta = { titulo: tituloFinal, requerimientos: reqFusionados, preguntas: pregFusionadas };
+      }
+
+      if (repoSlug) {
+        await db.query(
+          `update workspace_linked_repos
+              set last_synced_at = now(), updated_at = now()
+            where workspace_id = $1 and slug = $2`,
+          [workspaceId, repoSlug],
+        );
+      }
+
       const [{ rows: nodes }, { rows: links }] = await Promise.all([
         db.query(`select ${NODE_COLUMNS} from architecture_nodes where workspace_id = $1 order by created_at`, [
           workspaceId,
@@ -514,7 +619,76 @@ export async function arquitecturaRoutes(app: FastifyInstance): Promise<void> {
           [workspaceId],
         ),
       ]);
-      return { ...fusion, nodes, links };
+      return { ...fusion, nodes, links, meta };
+    });
+  });
+
+  /** Edita requerimientos y decisiones/preguntas abiertas desde DevUP Web. */
+  app.patch("/workspaces/:workspaceId/architecture/meta", async (request) => {
+    const userId = requireUser(request);
+    const { workspaceId } = parseParams(z.object({ workspaceId: uuid }), request.params);
+    const body = parseBody(
+      z.object({
+        titulo: z.string().trim().max(160).optional(),
+        requerimientos: z
+          .array(
+            z.object({
+              id: z.string().trim().min(1).max(80),
+              tipo: z.string().trim().max(40).default("Funcional"),
+              texto: z.string().trim().min(1).max(1000),
+            }),
+          )
+          .max(200)
+          .optional(),
+        preguntas: z
+          .array(
+            z.object({
+              id: z.string().trim().min(1).max(80),
+              texto: z.string().trim().min(1).max(1000),
+              opciones: z.array(z.string().trim().max(160)).max(20).optional(),
+              respondida: z.union([z.boolean(), z.string().trim().max(400), z.null()]).optional(),
+              respuesta: z.string().trim().max(2000).optional(),
+            }),
+          )
+          .max(100)
+          .optional(),
+      }),
+      request.body,
+    );
+
+    return withUser(userId, async (db) => {
+      const { rows: ws } = await db.query<{ organization_id: string }>(
+        "select organization_id from workspaces where id = $1",
+        [workspaceId],
+      );
+      if (!ws[0]) throw notFound("workspace no encontrado");
+      const { rows: prev } = await db.query<{
+        titulo: string;
+        requerimientos: RequerimientoArquitectura[];
+        preguntas: PreguntaArquitectura[];
+      }>(
+        "select titulo, requerimientos, preguntas from workspace_architecture_meta where workspace_id = $1",
+        [workspaceId],
+      );
+      const titulo = body.titulo ?? prev[0]?.titulo ?? "";
+      const requerimientos = body.requerimientos ?? prev[0]?.requerimientos ?? [];
+      const preguntas = body.preguntas ?? prev[0]?.preguntas ?? [];
+
+      const { rows } = await db.query(
+        `insert into workspace_architecture_meta
+           (workspace_id, organization_id, titulo, requerimientos, preguntas, updated_by, updated_at)
+         values ($1, $2, $3, $4::jsonb, $5::jsonb, $6, now())
+         on conflict (workspace_id)
+         do update set
+           titulo = excluded.titulo,
+           requerimientos = excluded.requerimientos,
+           preguntas = excluded.preguntas,
+           updated_by = excluded.updated_by,
+           updated_at = now()
+         returning titulo, requerimientos, preguntas, updated_at as "updatedAt"`,
+        [workspaceId, ws[0].organization_id, titulo, JSON.stringify(requerimientos), JSON.stringify(preguntas), userId],
+      );
+      return { meta: rows[0] };
     });
   });
 

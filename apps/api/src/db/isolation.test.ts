@@ -3816,6 +3816,83 @@ async function main(): Promise<void> {
     });
     check("`is_org_admin` contesta false a un extraño, nunca null", respuesta === false);
 
+    // --- 0075: Cerebro PKM (`workspace_notes`), metadatos de arquitectura y repos vinculados ---
+    const shaNota = "a".repeat(64);
+    const notaDeAcme = await withUser(ana, async (db) => {
+      const { rows } = await db.query<{ id: string }>(
+        `insert into workspace_notes (workspace_id, organization_id, repo_slug, slug, title, content_md, links, sha256, updated_by)
+         values ($1, $2, 'frontend', 'arquitectura', 'Arquitectura', 'Ver [[backend]]', '["backend"]'::jsonb, $3, $4)
+         returning id`,
+        [acme.ws, acme.org, shaNota, ana],
+      );
+      return rows[0]!.id;
+    });
+    const notasQueVeBruno = await withUser(bruno, async (db) => {
+      const { rows } = await db.query("select id from workspace_notes where id = $1", [notaDeAcme]);
+      return rows.length;
+    });
+    check("Bruno no ve las notas PKM del workspace de Acme", notasQueVeBruno === 0);
+    await denied("Bruno no puede insertar notas PKM en Acme", () =>
+      withUser(bruno, (db) =>
+        db.query(
+          `insert into workspace_notes (workspace_id, organization_id, repo_slug, slug, title, content_md, sha256)
+           values ($1, $2, 'frontend', 'colada', 'Colada', 'x', $3)`,
+          [acme.ws, acme.org, shaNota],
+        ),
+      ),
+    );
+
+    await withUser(ana, (db) =>
+      db.query(
+        `insert into workspace_architecture_meta (workspace_id, organization_id, titulo, requerimientos, preguntas, updated_by)
+         values ($1, $2, 'Gestek v2', '[{"id":"r1","tipo":"Funcional","texto":"cPanel"}]'::jsonb, '[]'::jsonb, $3)`,
+        [acme.ws, acme.org, ana],
+      ),
+    );
+    const metaQueVeBruno = await withUser(bruno, async (db) => {
+      const { rows } = await db.query(
+        "select workspace_id from workspace_architecture_meta where workspace_id = $1",
+        [acme.ws],
+      );
+      return rows.length;
+    });
+    check("Bruno no ve los metadatos de arquitectura de Acme", metaQueVeBruno === 0);
+    await denied("Bruno no puede insertar metadatos de arquitectura en Acme", () =>
+      withUser(bruno, (db) =>
+        db.query(
+          `insert into workspace_architecture_meta (workspace_id, organization_id, titulo)
+           values ($1, $2, 'Colado')`,
+          [acme.ws, acme.org],
+        ),
+      ),
+    );
+
+    const repoVinculadoDeAcme = await withUser(ana, async (db) => {
+      const { rows } = await db.query<{ id: string }>(
+        `insert into workspace_linked_repos (workspace_id, organization_id, slug, name, role, active_branch, created_by)
+         values ($1, $2, 'gestor-eventos-frontend', 'Gestek Frontend', 'frontend', 'update', $3)
+         returning id`,
+        [acme.ws, acme.org, ana],
+      );
+      return rows[0]!.id;
+    });
+    const reposQueVeBruno = await withUser(bruno, async (db) => {
+      const { rows } = await db.query("select id from workspace_linked_repos where id = $1", [
+        repoVinculadoDeAcme,
+      ]);
+      return rows.length;
+    });
+    check("Bruno no ve los repositorios vinculados de Acme", reposQueVeBruno === 0);
+    await denied("Bruno no puede vincular un repo en el workspace de Acme", () =>
+      withUser(bruno, (db) =>
+        db.query(
+          `insert into workspace_linked_repos (workspace_id, organization_id, slug, name, role)
+           values ($1, $2, 'colado', 'Colado', 'backend')`,
+          [acme.ws, acme.org],
+        ),
+      ),
+    );
+
   } finally {
     // Limpieza. Las organizaciones primero: `created_by` es ON DELETE RESTRICT
     // a propósito —borrar una cuenta no debe llevarse por delante la
