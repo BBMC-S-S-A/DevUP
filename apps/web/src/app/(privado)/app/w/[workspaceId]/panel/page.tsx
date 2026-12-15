@@ -4,11 +4,15 @@ import {
   BookOpen,
   CalendarClock,
   ClipboardList,
+  Copy,
   GitBranch,
+  GitCommitHorizontal,
   KanbanSquare,
+  KeyRound,
   Music,
   Plus,
   Server,
+  Trash2,
   TriangleAlert,
 } from "lucide-react";
 import Link from "next/link";
@@ -177,6 +181,20 @@ export default function PanelPage() {
   const [nuevoRepoNombre, setNuevoRepoNombre] = useState("");
   const [nuevoRepoRol, setNuevoRepoRol] = useState<"frontend" | "backend" | "mobile" | "infra" | "docs" | "fullstack">("frontend");
   const [nuevoRepoRama, setNuevoRepoRama] = useState("main");
+  const [nuevoRepoUrl, setNuevoRepoUrl] = useState("");
+  const [repoCommitsActivo, setRepoCommitsActivo] = useState<string | null>(null);
+  const [commitsRepo, setCommitsRepo] = useState<{
+    disponible: boolean;
+    motivo?: string;
+    branch?: string;
+    commits: Array<{ sha: string; shortSha: string; message: string; author: string; date: string; url: string }>;
+  } | null>(null);
+  const [cargandoCommits, setCargandoCommits] = useState(false);
+  const [panelCiAbierto, setPanelCiAbierto] = useState(false);
+  const [tokensCi, setTokensCi] = useState<Array<{ id: string; name: string; tokenPrefix: string; lastUsedAt: string | null }>>([]);
+  const [workflowYaml, setWorkflowYaml] = useState("");
+  const [tokenRecienCreado, setTokenRecienCreado] = useState<string | null>(null);
+  const [copiadoCi, setCopiadoCi] = useState<string | null>(null);
 
   async function guardarRepoVinculado() {
     const slug = nuevoRepoSlug.trim();
@@ -187,11 +205,62 @@ export default function PanelPage() {
       name,
       role: nuevoRepoRol,
       activeBranch: nuevoRepoRama.trim() || "main",
+      remoteUrl: nuevoRepoUrl.trim(),
     });
     setNuevoRepoSlug("");
     setNuevoRepoNombre("");
+    setNuevoRepoUrl("");
     setVinculandoRepo(false);
     invalidar(claveResumenPlan);
+  }
+
+  async function abrirCommitsRepo(slug: string) {
+    if (repoCommitsActivo === slug) {
+      setRepoCommitsActivo(null);
+      setCommitsRepo(null);
+      return;
+    }
+    setRepoCommitsActivo(slug);
+    setCargandoCommits(true);
+    setCommitsRepo(null);
+    try {
+      const res = await api.get<{
+        disponible: boolean;
+        motivo?: string;
+        branch?: string;
+        commits: Array<{ sha: string; shortSha: string; message: string; author: string; date: string; url: string }>;
+      }>(`/workspaces/${workspaceId}/linked-repos/${encodeURIComponent(slug)}/commits`);
+      setCommitsRepo(res);
+    } catch {
+      setCommitsRepo({ disponible: false, motivo: "No se pudieron cargar los commits.", commits: [] });
+    } finally {
+      setCargandoCommits(false);
+    }
+  }
+
+  async function cargarTokensCi() {
+    const res = await api.get<{
+      tokens: Array<{ id: string; name: string; tokenPrefix: string; lastUsedAt: string | null }>;
+      workflowYaml: string;
+    }>(`/workspaces/${workspaceId}/sync-tokens`);
+    setTokensCi(res.tokens ?? []);
+    setWorkflowYaml(res.workflowYaml ?? "");
+  }
+
+  async function crearTokenCi() {
+    const res = await api.post<{
+      token: string;
+      record: { id: string; name: string; tokenPrefix: string };
+      workflowYaml: string;
+    }>(`/workspaces/${workspaceId}/sync-tokens`, { name: "GitHub Actions Sync" });
+    setTokenRecienCreado(res.token);
+    setWorkflowYaml(res.workflowYaml);
+    await cargarTokensCi();
+  }
+
+  async function revocarTokenCi(id: string) {
+    await api.delete(`/workspaces/${workspaceId}/sync-tokens/${id}`);
+    await cargarTokensCi();
   }
 
   if (espacio.error) {
@@ -359,22 +428,31 @@ export default function PanelPage() {
             </div>
 
             <div className="flex flex-wrap items-center gap-1.5">
-              {resumenPlan.datos.repos.map((r) => (
-                <span
-                  key={r.id}
-                  className="inline-flex items-center gap-1 rounded-full border border-accent/35 bg-accent-soft/35 px-2.5 py-0.5 font-mono text-[10px] text-ink"
-                  title={r.lastSyncedAt ? `Último sync: ${new Date(r.lastSyncedAt).toLocaleString()}` : "Sin sincronizar aún"}
-                >
-                  <GitBranch size={10} className="text-accent" />
-                  {r.slug}
-                  <span className="text-faint">({r.activeBranch})</span>
-                  {typeof r.tareasTotal === "number" && r.tareasTotal > 0 && (
-                    <span className="text-live">
-                      {r.tareasHechas}/{r.tareasTotal}
-                    </span>
-                  )}
-                </span>
-              ))}
+              {resumenPlan.datos.repos.map((r) => {
+                const activo = repoCommitsActivo === r.slug;
+                return (
+                  <button
+                    key={r.id}
+                    type="button"
+                    onClick={() => void abrirCommitsRepo(r.slug)}
+                    className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 font-mono text-[10px] cursor-pointer transition ${
+                      activo
+                        ? "border-accent bg-accent text-white"
+                        : "border-accent/35 bg-accent-soft/35 text-ink hover:border-accent"
+                    }`}
+                    title="Ver últimos 3 commits de la rama activa"
+                  >
+                    <GitBranch size={10} className={activo ? "text-white" : "text-accent"} />
+                    {r.slug}
+                    <span className={activo ? "text-white/80" : "text-faint"}>({r.activeBranch})</span>
+                    {typeof r.tareasTotal === "number" && r.tareasTotal > 0 && (
+                      <span className={activo ? "text-white" : "text-live"}>
+                        {r.tareasHechas}/{r.tareasTotal}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
               <button
                 type="button"
                 onClick={() => setVinculandoRepo((v) => !v)}
@@ -382,8 +460,146 @@ export default function PanelPage() {
               >
                 <Plus size={10} /> Vincular repo
               </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const sig = !panelCiAbierto;
+                  setPanelCiAbierto(sig);
+                  if (sig) void cargarTokensCi();
+                }}
+                className="inline-flex items-center gap-1 rounded-full border border-line bg-raised px-2.5 py-0.5 font-mono text-[10px] text-muted hover:border-accent hover:text-ink cursor-pointer"
+              >
+                <KeyRound size={10} className="text-accent" /> Auto-Sync CI
+              </button>
             </div>
           </div>
+
+          {repoCommitsActivo && (
+            <div className="rounded-xl border border-line bg-canvas/70 p-3 grid gap-2 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-mono text-[11px] font-semibold text-ink flex items-center gap-1.5">
+                  <GitCommitHorizontal size={13} className="text-accent" />
+                  Últimos commits · {repoCommitsActivo}
+                  {commitsRepo?.branch ? ` (${commitsRepo.branch})` : ""}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRepoCommitsActivo(null);
+                    setCommitsRepo(null);
+                  }}
+                  className="text-[11px] text-faint hover:text-ink cursor-pointer"
+                >
+                  Cerrar
+                </button>
+              </div>
+              {cargandoCommits ? (
+                <span className="text-[11px] text-faint">Consultando GitHub…</span>
+              ) : commitsRepo?.disponible && commitsRepo.commits.length > 0 ? (
+                <div className="grid gap-1.5">
+                  {commitsRepo.commits.map((c) => (
+                    <a
+                      key={c.sha}
+                      href={c.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="flex items-center justify-between gap-2 rounded-lg border border-line bg-raised/50 px-2.5 py-1.5 hover:border-accent/60 transition"
+                    >
+                      <span className="min-w-0 truncate text-ink">
+                        <code className="mr-2 font-mono text-[10px] text-accent">{c.shortSha}</code>
+                        {c.message}
+                      </span>
+                      <span className="shrink-0 font-mono text-[10px] text-faint">
+                        {c.author} · {c.date ? hace(c.date) : ""}
+                      </span>
+                    </a>
+                  ))}
+                </div>
+              ) : (
+                <span className="text-[11px] text-faint">
+                  {commitsRepo?.motivo || "Sin commits recientes disponibles."}
+                </span>
+              )}
+            </div>
+          )}
+
+          {panelCiAbierto && (
+            <div className="rounded-xl border border-accent/30 bg-canvas/70 p-3 grid gap-2.5 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <strong className="text-ink">Sincronización automática por GitHub Actions</strong>
+                  <p className="text-[11px] text-faint">
+                    Genera un secreto <code className="font-mono">DEVUP_SYNC_TOKEN</code> y pega el workflow en tu repo para actualizar Tablero, Arquitectura y Cerebro en cada <code className="font-mono">git push</code>.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void crearTokenCi()}
+                  className="rounded-lg bg-accent px-3 py-1 text-xs font-semibold text-white cursor-pointer hover:brightness-110"
+                >
+                  Generar token CI
+                </button>
+              </div>
+
+              {tokenRecienCreado && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-live/40 bg-live/10 px-3 py-2 font-mono text-[11px] text-ink">
+                  <span className="break-all">DEVUP_SYNC_TOKEN={tokenRecienCreado}</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard?.writeText(tokenRecienCreado).catch(() => {});
+                      setCopiadoCi("token");
+                    }}
+                    className="inline-flex items-center gap-1 rounded bg-surface px-2 py-1 text-[10px] text-ink cursor-pointer"
+                  >
+                    <Copy size={11} /> {copiadoCi === "token" ? "Copiado" : "Copiar token"}
+                  </button>
+                </div>
+              )}
+
+              {tokensCi.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {tokensCi.map((tk) => (
+                    <span
+                      key={tk.id}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-line bg-raised px-2.5 py-0.5 font-mono text-[10px] text-muted"
+                    >
+                      {tk.tokenPrefix}… ({tk.name})
+                      <button
+                        type="button"
+                        onClick={() => void revocarTokenCi(tk.id)}
+                        className="text-faint hover:text-danger cursor-pointer"
+                        title="Revocar token"
+                      >
+                        <Trash2 size={10} />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
+
+              {workflowYaml && (
+                <div className="grid gap-1">
+                  <div className="flex items-center justify-between">
+                    <span className="font-mono text-[10px] text-faint">.github/workflows/devup-sync.yml</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard?.writeText(workflowYaml).catch(() => {});
+                        setCopiadoCi("yaml");
+                      }}
+                      className="inline-flex items-center gap-1 text-[11px] text-accent hover:underline cursor-pointer"
+                    >
+                      <Copy size={11} /> {copiadoCi === "yaml" ? "Workflow copiado" : "Copiar YAML"}
+                    </button>
+                  </div>
+                  <pre className="max-h-40 overflow-auto rounded-lg border border-line bg-surface p-2 font-mono text-[10px] text-muted">
+                    {workflowYaml}
+                  </pre>
+                </div>
+              )}
+            </div>
+          )}
 
           {vinculandoRepo && (
             <div className="flex flex-wrap items-center gap-2 border-t border-line pt-2.5 text-xs">
@@ -392,14 +608,21 @@ export default function PanelPage() {
                 placeholder="slug (ej. gestor-eventos-frontend)"
                 value={nuevoRepoSlug}
                 onChange={(e) => setNuevoRepoSlug(e.target.value)}
-                className="w-52 rounded-lg border border-line bg-canvas px-2.5 py-1 text-xs text-ink"
+                className="w-48 rounded-lg border border-line bg-canvas px-2.5 py-1 text-xs text-ink"
               />
               <input
                 type="text"
                 placeholder="Nombre visible"
                 value={nuevoRepoNombre}
                 onChange={(e) => setNuevoRepoNombre(e.target.value)}
-                className="w-40 rounded-lg border border-line bg-canvas px-2.5 py-1 text-xs text-ink"
+                className="w-36 rounded-lg border border-line bg-canvas px-2.5 py-1 text-xs text-ink"
+              />
+              <input
+                type="text"
+                placeholder="https://github.com/org/repo"
+                value={nuevoRepoUrl}
+                onChange={(e) => setNuevoRepoUrl(e.target.value)}
+                className="w-56 rounded-lg border border-line bg-canvas px-2.5 py-1 text-xs text-ink"
               />
               <select
                 value={nuevoRepoRol}
@@ -418,7 +641,7 @@ export default function PanelPage() {
                 placeholder="rama (ej. update)"
                 value={nuevoRepoRama}
                 onChange={(e) => setNuevoRepoRama(e.target.value)}
-                className="w-28 rounded-lg border border-line bg-canvas px-2.5 py-1 text-xs text-ink"
+                className="w-24 rounded-lg border border-line bg-canvas px-2.5 py-1 text-xs text-ink"
               />
               <button
                 type="button"

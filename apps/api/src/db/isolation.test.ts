@@ -3893,6 +3893,32 @@ async function main(): Promise<void> {
       ),
     );
 
+    // --- 0076: Tokens de sincronización CI (`workspace_sync_tokens`) ---
+    const tokenHashCi = "c".repeat(64);
+    const tokenCiDeAcme = await withUser(ana, async (db) => {
+      const { rows } = await db.query<{ id: string }>(
+        `insert into workspace_sync_tokens (workspace_id, organization_id, name, token_hash, token_prefix, created_by)
+         values ($1, $2, 'CI Gestek', $3, 'dvup_sync_test', $4)
+         returning id`,
+        [acme.ws, acme.org, tokenHashCi, ana],
+      );
+      return rows[0]!.id;
+    });
+    const tokensQueVeBruno = await withUser(bruno, async (db) => {
+      const { rows } = await db.query("select id from workspace_sync_tokens where id = $1", [tokenCiDeAcme]);
+      return rows.length;
+    });
+    check("Bruno no ve los tokens CI de Acme", tokensQueVeBruno === 0);
+    await denied("Bruno no puede crear un token CI en Acme", () =>
+      withUser(bruno, (db) =>
+        db.query(
+          `insert into workspace_sync_tokens (workspace_id, organization_id, name, token_hash, token_prefix)
+           values ($1, $2, 'Colado', $3, 'dvup_sync_bad')`,
+          [acme.ws, acme.org, "d".repeat(64)],
+        ),
+      ),
+    );
+
   } finally {
     // Limpieza. Las organizaciones primero: `created_by` es ON DELETE RESTRICT
     // a propósito —borrar una cuenta no debe llevarse por delante la

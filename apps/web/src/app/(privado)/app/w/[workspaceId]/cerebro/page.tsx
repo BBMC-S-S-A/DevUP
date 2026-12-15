@@ -106,6 +106,8 @@ function MermaidSvgPreview({ codigo }: { codigo: string }) {
 
   const partirLineas = (texto: string): [string, string?] => {
     const explicitas = texto
+      .replace(/\\n/g, "\n")
+      .replace(/<br\s*\/?>/gi, "\n")
       .split("\n")
       .map((s) => s.trim())
       .filter(Boolean);

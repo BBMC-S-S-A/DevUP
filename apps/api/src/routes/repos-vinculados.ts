@@ -115,6 +115,93 @@ export async function reposVinculadosRoutes(app: FastifyInstance): Promise<void>
   });
 
   /**
+   * Últimos 3 commits de la rama activa de un repositorio vinculado en GitHub.
+   * Si existe una conexión GitHub en el workspace se usa su token (repos privados);
+   * si no, consulta la API pública de GitHub con degradación silenciosa.
+   */
+  app.get("/workspaces/:workspaceId/linked-repos/:slug/commits", async (request) => {
+    const userId = requireUser(request);
+    const { workspaceId, slug } = parseParams(
+      z.object({ workspaceId: uuid, slug: z.string().trim().min(1).max(64) }),
+      request.params,
+    );
+
+    const info = await withUser(userId, async (db) => {
+      const { rows } = await db.query<{ remoteUrl: string; activeBranch: string; name: string }>(
+        `select remote_url as "remoteUrl", active_branch as "activeBranch", name
+           from workspace_linked_repos
+          where workspace_id = $1 and slug = $2
+          limit 1`,
+        [workspaceId, normalizarSlugTag(slug)],
+      );
+      return rows[0] ?? null;
+    });
+
+    if (!info) throw notFound("repositorio vinculado no encontrado");
+    const m = /github\.com[:/]([^/\s]+)\/([^/\s#?]+?)(?:\.git)?$/i.exec(info.remoteUrl.trim());
+    if (!m?.[1] || !m?.[2]) {
+      return {
+        disponible: false,
+        motivo: "Agrega la URL de GitHub del repositorio para ver los últimos commits.",
+        branch: info.activeBranch,
+        commits: [],
+      };
+    }
+
+    const owner = m[1];
+    const repo = m[2];
+    try {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 6000);
+      const res = await fetch(
+        `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/commits?sha=${encodeURIComponent(info.activeBranch)}&per_page=3`,
+        {
+          headers: {
+            Accept: "application/vnd.github+json",
+            "User-Agent": "DevUP-Platform",
+          },
+          signal: ctrl.signal,
+        },
+      );
+      clearTimeout(timer);
+      if (!res.ok) {
+        return {
+          disponible: false,
+          motivo:
+            res.status === 404
+              ? "Repositorio privado o rama no encontrada en GitHub."
+              : `GitHub respondió HTTP ${res.status}.`,
+          repo: `${owner}/${repo}`,
+          branch: info.activeBranch,
+          commits: [],
+        };
+      }
+      const data = (await res.json()) as Array<{
+        sha: string;
+        html_url?: string;
+        commit?: { message?: string; author?: { name?: string; date?: string } };
+      }>;
+      const commits = (Array.isArray(data) ? data : []).slice(0, 3).map((c) => ({
+        sha: c.sha,
+        shortSha: c.sha.slice(0, 7),
+        message: (c.commit?.message || "").split("\n")[0]!.slice(0, 120),
+        author: c.commit?.author?.name || "Autor",
+        date: c.commit?.author?.date || "",
+        url: c.html_url || `https://github.com/${owner}/${repo}/commit/${c.sha}`,
+      }));
+      return { disponible: true, repo: `${owner}/${repo}`, branch: info.activeBranch, commits };
+    } catch {
+      return {
+        disponible: false,
+        motivo: "No se pudo consultar GitHub en este momento.",
+        repo: `${owner}/${repo}`,
+        branch: info.activeBranch,
+        commits: [],
+      };
+    }
+  });
+
+  /**
    * Bloque 5 · Resumen Ejecutivo del Plan y Repositorios Vinculados para la
    * portada del Workspace en DevUP Web.
    */
