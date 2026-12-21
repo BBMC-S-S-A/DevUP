@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import {
   Bot,
+  Building2,
   CalendarClock,
   CheckCircle2,
   History,
@@ -11,6 +12,8 @@ import {
   Home,
   Inbox,
   LayoutGrid,
+  Plus,
+  RotateCcw,
   SlidersHorizontal,
 } from "lucide-react";
 import { Cargando, Fallo, Pagina } from "@/components/ui/Pagina";
@@ -21,7 +24,7 @@ import { leerUltimoEspacio } from "@/lib/ultimo-espacio";
 import { verboLegible } from "@/lib/actividad";
 import { fechaCorta, hoyLocal } from "@/lib/fechas";
 import { IconoDeTipo, TIPO_EN_PALABRAS, tonoDePrioridad } from "@/components/tasks/ficha";
-import type { TipoDeTarea } from "@/lib/api";
+import { api, type Organization, type TipoDeTarea, type Workspace } from "@/lib/api";
 
 /**
  * La portada: todo lo mío, de todos los espacios a la vez.
@@ -105,25 +108,73 @@ const VERBOS: { verbo: string; texto: string }[] = [
 
 const PERIODOS = [7, 30, 90] as const;
 
+const BLOQUES_POR_DEFECTO = {
+  kpis: true,
+  tareas: true,
+  ultimos: true,
+  espacios: true,
+  resumen: true,
+};
+
 export default function InicioPage() {
   const [dias, setDias] = useState<number>(30);
   const [editandoTablero, setEditandoTablero] = useState(false);
-  const [bloques, setBloques] = useState({
-    kpis: true,
-    tareas: true,
-    ultimos: true,
-    espacios: true,
-    resumen: true,
-  });
+  const [bloques, setBloques] = useState(BLOQUES_POR_DEFECTO);
+  const [misEspacios, setMisEspacios] = useState<Array<{ id: string; nombre: string; orgId: string; organizacion: string }>>([]);
 
   useEffect(() => {
     try {
       const raw = localStorage.getItem("devup:web:widgets-inicio");
-      if (raw) setBloques((prev) => ({ ...prev, ...JSON.parse(raw) }));
+      if (raw) {
+        const parsed = JSON.parse(raw) as Partial<typeof BLOQUES_POR_DEFECTO>;
+        const siguiente = {
+          kpis: typeof parsed.kpis === "boolean" ? parsed.kpis : true,
+          tareas: typeof parsed.tareas === "boolean" ? parsed.tareas : true,
+          ultimos: typeof parsed.ultimos === "boolean" ? parsed.ultimos : true,
+          espacios: typeof parsed.espacios === "boolean" ? parsed.espacios : true,
+          resumen: typeof parsed.resumen === "boolean" ? parsed.resumen : true,
+        };
+        setBloques(siguiente);
+      }
     } catch {
       // ignorar
     }
   }, []);
+
+  useEffect(() => {
+    let vigente = true;
+    void (async () => {
+      try {
+        const { organizations } = await api.get<{ organizations: Organization[] }>("/organizations");
+        const acumulados: Array<{ id: string; nombre: string; orgId: string; organizacion: string }> = [];
+        await Promise.all(
+          organizations.map(async (org) => {
+            const { workspaces } = await api
+              .get<{ workspaces: Workspace[] }>(`/organizations/${org.id}/workspaces`)
+              .catch(() => ({ workspaces: [] as Workspace[] }));
+            for (const w of workspaces) {
+              acumulados.push({ id: w.id, nombre: w.name, orgId: org.id, organizacion: org.name });
+            }
+          }),
+        );
+        if (vigente) setMisEspacios(acumulados);
+      } catch {
+        // sin organizaciones o fallo temporal
+      }
+    })();
+    return () => {
+      vigente = false;
+    };
+  }, []);
+
+  function restaurarBloques() {
+    setBloques(BLOQUES_POR_DEFECTO);
+    try {
+      localStorage.setItem("devup:web:widgets-inicio", JSON.stringify(BLOQUES_POR_DEFECTO));
+    } catch {
+      // ignorar
+    }
+  }
 
   function alternarBloque(clave: keyof typeof bloques) {
     setBloques((prev) => {
@@ -186,7 +237,14 @@ export default function InicioPage() {
       icono={<Home size={20} />}
       ancho="trabajo"
       acciones={
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href="/app/organizaciones"
+            className="presionable inline-flex h-8 items-center gap-1.5 rounded-full border border-line-strong
+              bg-raised px-3 text-xs text-ink hover:border-accent"
+          >
+            <Building2 size={13} className="text-accent" /> Organizaciones
+          </Link>
           <button
             type="button"
             onClick={() => setEditandoTablero((v) => !v)}
@@ -208,7 +266,16 @@ export default function InicioPage() {
             <Tarjeta className="p-4 border-accent">
               <div className="flex items-center justify-between gap-2 flex-wrap mb-3">
                 <strong className="text-sm">Personaliza tu tablero de Inicio</strong>
-                <span className="text-xs text-muted">Se guarda automáticamente en este navegador</span>
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={restaurarBloques}
+                    className="inline-flex items-center gap-1 text-xs text-accent hover:underline cursor-pointer"
+                  >
+                    <RotateCcw size={12} /> Mostrar todos
+                  </button>
+                  <span className="text-xs text-muted">Se guarda automáticamente en este navegador</span>
+                </div>
               </div>
               <div className="flex flex-wrap gap-2">
                 {(
@@ -236,6 +303,82 @@ export default function InicioPage() {
             </Tarjeta>
           )}
 
+          {!Object.values(bloques).some(Boolean) && (
+            <Tarjeta className="p-6 text-center space-y-3">
+              <p className="text-sm font-semibold text-ink">Todos los módulos de Inicio están ocultos</p>
+              <p className="text-xs text-muted">
+                Restaura la vista por defecto para ver tus espacios de trabajo, tareas y actividad reciente.
+              </p>
+              <button
+                type="button"
+                onClick={restaurarBloques}
+                className="presionable inline-flex items-center gap-1.5 rounded-full border border-accent bg-accent px-4 py-1.5 text-xs font-semibold text-white cursor-pointer"
+              >
+                <RotateCcw size={13} /> Restaurar tablero
+              </button>
+            </Tarjeta>
+          )}
+
+          {bloques.espacios && (
+            <Tarjeta className="p-4">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <LayoutGrid size={14} className="text-accent" />
+                  <h2 className="text-sm font-semibold">Tus espacios de trabajo</h2>
+                </div>
+                <Link
+                  href="/app/organizaciones"
+                  className="inline-flex items-center gap-1 text-xs text-accent hover:underline"
+                >
+                  <Plus size={12} /> Gestionar o crear espacio
+                </Link>
+              </div>
+              {misEspacios.length === 0 ? (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-line-strong bg-canvas/40 px-4 py-3">
+                  <p className="text-xs text-muted">
+                    Aún no tienes espacios creados. Crea tu primera organización y workspace para conectar tus proyectos.
+                  </p>
+                  <Link
+                    href="/app/organizaciones"
+                    className="presionable inline-flex items-center gap-1.5 rounded-lg border border-accent bg-accent px-3 py-1.5 text-xs font-semibold text-white"
+                  >
+                    <Plus size={13} /> Crear workspace
+                  </Link>
+                </div>
+              ) : (
+                <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                  {misEspacios.map((esp) => (
+                    <div
+                      key={esp.id}
+                      className="capa flex flex-col justify-between gap-2.5 rounded-xl border border-line p-3 transition hover:border-accent/50"
+                    >
+                      <div className="min-w-0">
+                        <Link href={`/app/w/${esp.id}/panel`} className="block truncate text-sm font-semibold text-ink hover:text-accent">
+                          {esp.nombre}
+                        </Link>
+                        <p className="truncate text-[11px] text-faint">{esp.organizacion}</p>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                        <Link href={`/app/w/${esp.id}/panel`} className="rounded-lg border border-line bg-raised px-2 py-0.5 text-ink hover:border-accent">
+                          Panel
+                        </Link>
+                        <Link href={`/app/w/${esp.id}/board`} className="rounded-lg border border-line bg-raised px-2 py-0.5 text-ink hover:border-accent">
+                          Tablero
+                        </Link>
+                        <Link href={`/app/w/${esp.id}/cerebro`} className="rounded-lg border border-line bg-raised px-2 py-0.5 text-ink hover:border-accent">
+                          Cerebro
+                        </Link>
+                        <Link href={`/app/w/${esp.id}/infraestructura`} className="rounded-lg border border-line bg-raised px-2 py-0.5 text-ink hover:border-accent">
+                          Infra
+                        </Link>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </Tarjeta>
+          )}
+
           {bloques.kpis && (
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 devup-stagger">
               <Tarjeta className="p-3.5 devup-card-hover">
@@ -244,7 +387,7 @@ export default function InicioPage() {
               </Tarjeta>
               <Tarjeta className="p-3.5 devup-card-hover">
                 <Rotulo>Espacios activos</Rotulo>
-                <NumeroAnimado valor={porEspacio.length} className="mt-1 block font-display text-2xl font-bold text-accent-bright" />
+                <NumeroAnimado valor={Math.max(misEspacios.length, porEspacio.length)} className="mt-1 block font-display text-2xl font-bold text-accent-bright" />
               </Tarjeta>
               <Tarjeta className="p-3.5 devup-card-hover">
                 <Rotulo>Vencidas</Rotulo>
