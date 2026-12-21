@@ -975,6 +975,7 @@ export function TaskBoard({
           // otra tarea reutilizaría el estado de la anterior.
           key={open?.id ?? `nueva:${creandoEn?.id}`}
           task={open}
+          esTerminal={open ? Boolean(columns.find((c) => c.id === open.columnId)?.isTerminal) : false}
           crearEn={open ? null : creandoEn}
           workspaceId={workspaceId}
           members={members}
@@ -1171,6 +1172,7 @@ function NewColumn({
 
 function TaskDialog({
   task,
+  esTerminal = false,
   crearEn,
   workspaceId,
   members,
@@ -1183,6 +1185,8 @@ function TaskDialog({
 }: {
   /** `null` cuando se está creando: entonces manda `crearEn`. */
   task: Task | null;
+  /** Si la tarea ya está en una columna terminal («Hecho»), no hace falta ofrecer cerrarla de nuevo. */
+  esTerminal?: boolean;
   /** Columna donde nace la tarea nueva. */
   crearEn: { id: string; nombre: string } | null;
   workspaceId: string;
@@ -1435,6 +1439,7 @@ function TaskDialog({
                   key={tag.id}
                   tag={tag}
                   active={tagIds.includes(tag.id)}
+                  ocultarContador
                   onClick={() =>
                     setTagIds((current) =>
                       current.includes(tag.id)
@@ -1526,7 +1531,7 @@ function TaskDialog({
           )}
 
           <div className="flex items-center gap-2">
-            {task && (
+            {task && !esTerminal && (
               <Boton
                 type="button"
                 variante="secundario"

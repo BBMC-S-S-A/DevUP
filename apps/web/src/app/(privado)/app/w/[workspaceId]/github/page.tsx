@@ -60,6 +60,24 @@ import { Pagina } from "@/components/ui/Pagina";
  */
 type Semaforo = { Icono: typeof CheckCircle2; gira: boolean; texto: string; color: string };
 
+type RepoVinculado = {
+  id: string;
+  slug: string;
+  name: string;
+  role: string;
+  remoteUrl: string;
+  defaultBranch: string;
+  activeBranch: string;
+  lastSyncedAt: string | null;
+};
+
+type CommitsRepo = {
+  disponible: boolean;
+  motivo?: string;
+  branch?: string;
+  commits: Array<{ sha: string; shortSha: string; message: string; author: string; date: string; url: string }>;
+};
+
 function semaforo(conclusion: string | null): Semaforo {
   if (conclusion === "success") {
     return { Icono: CheckCircle2, gira: false, texto: "correcto", color: "var(--color-live)" };
@@ -78,6 +96,10 @@ export default function GithubPage() {
 
   const [connection, setConnection] = useState<Connection | null | undefined>(undefined);
   const [repos, setRepos] = useState<GithubRepo[]>([]);
+  const [linkedRepos, setLinkedRepos] = useState<RepoVinculado[]>([]);
+  const [repoCommitsActivo, setRepoCommitsActivo] = useState<string | null>(null);
+  const [commitsRepo, setCommitsRepo] = useState<CommitsRepo | null>(null);
+  const [cargandoCommits, setCargandoCommits] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState<string | null>(null);
   const [policy, setPolicy] = useState<SignupPolicy | null>(null);
@@ -92,16 +114,48 @@ export default function GithubPage() {
 
   const load = useCallback(async () => {
     try {
-      const [{ connections }, { repos }] = await Promise.all([
+      const [{ connections }, { repos }, linked] = await Promise.all([
         api.get<{ connections: Connection[] }>(`/workspaces/${workspaceId}/connections`),
         api.get<{ repos: GithubRepo[] }>(`/workspaces/${workspaceId}/github/repos`),
+        api
+          .get<{ repos: RepoVinculado[] }>(`/workspaces/${workspaceId}/linked-repos`)
+          .catch(() => ({ repos: [] as RepoVinculado[] })),
       ]);
       setConnection(connections.find((c) => c.provider === "github") ?? null);
       setRepos(repos);
+      setLinkedRepos(linked.repos);
     } catch (caught) {
       setError(caught instanceof ApiError ? caught.message : "no se pudo cargar");
     }
   }, [workspaceId]);
+
+  const abrirCommitsRepo = useCallback(
+    async (slug: string) => {
+      if (repoCommitsActivo === slug) {
+        setRepoCommitsActivo(null);
+        setCommitsRepo(null);
+        return;
+      }
+      setRepoCommitsActivo(slug);
+      setCargandoCommits(true);
+      setCommitsRepo(null);
+      try {
+        const res = await api.get<CommitsRepo>(
+          `/workspaces/${workspaceId}/linked-repos/${encodeURIComponent(slug)}/commits`,
+        );
+        setCommitsRepo(res);
+      } catch {
+        setCommitsRepo({
+          disponible: false,
+          motivo: "No se pudieron cargar los commits recientes.",
+          commits: [],
+        });
+      } finally {
+        setCargandoCommits(false);
+      }
+    },
+    [repoCommitsActivo, workspaceId],
+  );
 
   useEffect(() => {
     void load();
@@ -248,12 +302,144 @@ export default function GithubPage() {
               </Tarjeta>
             )}
 
+            {linkedRepos.length > 0 && (
+              <Tarjeta className="devup-entrada mb-5 p-4">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <Rotulo>Repositorios sincronizados (Auto-Sync / Desktop)</Rotulo>
+                    <p className="mt-0.5 text-xs text-faint">
+                      Sincronizan automáticamente PLAN.md, arquitectura y notas PKM hacia este workspace.
+                    </p>
+                  </div>
+                  <a
+                    href={`/app/w/${workspaceId}/dev`}
+                    className="presionable inline-flex items-center gap-1.5 rounded-lg border border-line bg-raised/60 px-2.5 py-1.5 text-xs text-ink hover:border-accent/50"
+                  >
+                    Abrir Entorno Dev
+                  </a>
+                </div>
+
+                <div className="grid gap-2.5 sm:grid-cols-2">
+                  {linkedRepos.map((r) => {
+                    const activo = repoCommitsActivo === r.slug;
+                    return (
+                      <div
+                        key={r.id}
+                        className="rounded-xl border border-line bg-canvas/50 p-3"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5">
+                              <span className="truncate text-sm font-semibold text-ink">
+                                {r.name}
+                              </span>
+                              <span className="shrink-0 rounded-full border border-accent/30 bg-accent-soft/40 px-2 py-0.5 font-mono text-[10px] uppercase text-accent">
+                                {r.role}
+                              </span>
+                            </div>
+                            <div className="mt-1 flex flex-wrap items-center gap-2 font-mono text-[11px] text-faint">
+                              <span className="inline-flex items-center gap-1">
+                                <GitBranch size={11} className="text-accent" />
+                                {r.activeBranch}
+                              </span>
+                              {r.lastSyncedAt && (
+                                <span>
+                                  · sync {new Date(r.lastSyncedAt).toLocaleDateString("es", { day: "numeric", month: "short" })}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="flex shrink-0 items-center gap-1">
+                            {r.remoteUrl && (
+                              <a
+                                href={r.remoteUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                title="Abrir repositorio en GitHub"
+                                className="grid size-7 place-items-center rounded-lg border border-line text-muted hover:border-line-strong hover:text-ink"
+                              >
+                                <ExternalLink size={12} />
+                              </a>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => void abrirCommitsRepo(r.slug)}
+                              className={`presionable inline-flex items-center gap-1 rounded-lg border px-2 py-1 font-mono text-[10px] transition ${
+                                activo
+                                  ? "border-accent bg-accent text-white"
+                                  : "border-line bg-raised/50 text-muted hover:border-accent/50 hover:text-ink"
+                              }`}
+                            >
+                              <GitCommitHorizontal size={11} />
+                              Commits
+                            </button>
+                          </div>
+                        </div>
+
+                        {activo && (
+                          <div className="mt-2.5 border-t border-line/70 pt-2 text-[11px]">
+                            {cargandoCommits ? (
+                              <p className="flex items-center gap-1.5 text-faint">
+                                <Loader2 size={11} className="animate-spin" /> Cargando últimos commits…
+                              </p>
+                            ) : commitsRepo?.disponible && commitsRepo.commits.length > 0 ? (
+                              <ul className="space-y-1.5">
+                                {commitsRepo.commits.map((c) => (
+                                  <li key={c.sha} className="flex items-baseline gap-2">
+                                    <a
+                                      href={c.url}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      className="shrink-0 font-mono text-[10px] text-accent hover:underline"
+                                    >
+                                      {c.shortSha}
+                                    </a>
+                                    <span className="min-w-0 flex-1 truncate text-ink">
+                                      {c.message}
+                                    </span>
+                                    <span className="shrink-0 text-[10px] text-faint">
+                                      {c.author}
+                                    </span>
+                                  </li>
+                                ))}
+                              </ul>
+                            ) : (
+                              <p className="text-faint">
+                                {commitsRepo?.motivo ?? "Sin commits disponibles (conecta GitHub OAuth o un token para repos privados)."}
+                              </p>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </Tarjeta>
+            )}
+
             {repos.length === 0 ? (
-              <EstadoVacio
-                icono={<Github size={20} />}
-                titulo="Ningún repositorio en el panel"
-                pista="Pega abajo el enlace de un repositorio y el servidor empezará a leer sus pull requests, issues y ejecuciones de CI. Si es público, no hace falta ningún token."
-              />
+              linkedRepos.length > 0 ? (
+                <Tarjeta className="mb-5 p-4">
+                  <div className="flex items-start gap-3">
+                    <Github size={18} className="mt-0.5 shrink-0 text-faint" />
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium text-ink">
+                        Telemetría avanzada de PRs, Issues y CI (opcional)
+                      </p>
+                      <p className="mt-0.5 text-xs text-faint">
+                        Tus repos ya sincronizan tareas y documentación arriba. Si además quieres ver PRs abiertas, issues y estado de CI aquí, añade el enlace del repo abajo o conecta GitHub.
+                      </p>
+                    </div>
+                  </div>
+                </Tarjeta>
+              ) : (
+                <EstadoVacio
+                  icono={<Github size={20} />}
+                  titulo="Ningún repositorio en el panel"
+                  pista="Pega abajo el enlace de un repositorio y el servidor empezará a leer sus pull requests, issues y ejecuciones de CI. Si es público, no hace falta ningún token."
+                />
+              )
             ) : (
               <div className="space-y-3">
                 {repos.map((repo, index) => (

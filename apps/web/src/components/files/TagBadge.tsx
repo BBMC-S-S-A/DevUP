@@ -32,10 +32,12 @@ export function TagBadge({
   tag,
   onClick,
   active = false,
+  ocultarContador = false,
 }: {
   tag: Tag;
   onClick?: () => void;
   active?: boolean;
+  ocultarContador?: boolean;
 }) {
   const color = STYLES[tag.color] ?? STYLES.slate;
 
@@ -53,7 +55,7 @@ export function TagBadge({
         ${active ? "brightness-125 ring-1 ring-current" : "hover:brightness-125"}`}
     >
       {tag.name}
-      {typeof tag.fileCount === "number" && (
+      {!ocultarContador && typeof tag.fileCount === "number" && tag.fileCount > 0 && (
         // La cifra en mono para que las etiquetas de una fila no bailen de
         // ancho al cambiar de 9 a 10 archivos.
         <span className="font-mono text-[10px] tabular-nums opacity-60">{tag.fileCount}</span>

@@ -138,7 +138,7 @@ function Conexiones({ workspaceId }: { workspaceId: string }) {
       <EstadoVacio
         icono={<Plug size={20} />}
         titulo="Este workspace todavía no tiene nada conectado"
-        pista="GitHub, Railway o AWS (en Infraestructura) y la base propia (en Base de datos) aparecerán aquí en cuanto se conecten."
+        pista="GitHub, la sincronización automática de repositorios y las conexiones externas aparecerán aquí en cuanto se configuren."
       />
     );
   }

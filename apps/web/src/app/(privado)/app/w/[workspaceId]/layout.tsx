@@ -1,22 +1,25 @@
 "use client";
 
 import {
+  Activity,
   ArrowLeft,
   BookOpen,
   Bot,
-  Files,
+  ChevronDown,
+  Code2,
   Gamepad2,
   Hash,
   KanbanSquare,
-  History,
-  NotebookPen,
   LayoutDashboard,
+  Megaphone,
   PhoneCall,
-  LayoutGrid,
   Loader2,
   Lock,
   Plus,
   Search,
+  Server,
+  Settings,
+  Target,
   TriangleAlert,
   UserRound,
   Volume2,
@@ -35,8 +38,8 @@ import { ignorar } from "@/lib/fallo";
 import { Boton, BotonIcono } from "@/components/ui/Boton";
 import { useConfirmar } from "@/components/ui/Confirmar";
 import { Entrada } from "@/components/ui/Field";
-import { NavegacionOrganizacion } from "@/components/ui/NavegacionOrganizacion";
 import { SelectorDeEspacio } from "@/components/ui/SelectorDeEspacio";
+import { SubNavegacionModulo } from "@/components/ui/SubNavegacionModulo";
 import { Recorrido } from "@/components/recorrido/Recorrido";
 import { PaletaComandos } from "@/components/ui/PaletaComandos";
 import { Chip, EstadoVacio, Rotulo, Tarjeta } from "@/components/ui/Superficies";
@@ -59,8 +62,9 @@ export default function WorkspaceLayout({ children }: { children: ReactNode }) {
   const { workspaceId } = useParams<{ workspaceId: string }>();
   const pathname = usePathname();
   const router = useRouter();
-  const { user, signOut } = useSession();
+  const { user, signOut, capacidades } = useSession();
   const hayRiel = useHayRiel();
+  const [empresaAbierta, setEmpresaAbierta] = useState(false);
 
   // Lo que hace que `/app` te devuelva donde estabas. Va aquí y no en cada
   // pantalla porque este armazón envuelve a todas las del espacio: entrar por
@@ -340,20 +344,20 @@ export default function WorkspaceLayout({ children }: { children: ReactNode }) {
                 <ItemNav
                   href={`/app/w/${workspaceId}/panel`}
                   icono={<LayoutDashboard size={15} />}
-                  activo={pathname === `/app/w/${workspaceId}/panel`}
+                  activo={pathname === `/app/w/${workspaceId}/panel` || pathname === `/app/w/${workspaceId}/mesa`}
                   indice={0}
                 >
-                  Panel
+                  Resumen
                 </ItemNav>
               </li>
               <li>
                 <ItemNav
                   href={`/app/w/${workspaceId}/board`}
                   icono={<KanbanSquare size={15} />}
-                  activo={pathname === `/app/w/${workspaceId}/board`}
+                  activo={pathname === `/app/w/${workspaceId}/board` || pathname === `/app/w/${workspaceId}/categorias`}
                   indice={1}
                 >
-                  Tablero y Gantt
+                  Plan y Tablero
                 </ItemNav>
               </li>
               <li>
@@ -383,105 +387,58 @@ export default function WorkspaceLayout({ children }: { children: ReactNode }) {
                 <ItemNav
                   href={`/app/w/${workspaceId}/cerebro`}
                   icono={<BookOpen size={15} />}
-                  activo={pathname === `/app/w/${workspaceId}/cerebro`}
+                  activo={pathname === `/app/w/${workspaceId}/cerebro` || pathname === `/app/w/${workspaceId}/archivos`}
                   indice={3}
                 >
-                  Cerebro .md
+                  Cerebro y archivos
                 </ItemNav>
               </li>
               <li>
                 <ItemNav
-                  href={`/app/w/${workspaceId}/mesa`}
-                  icono={<LayoutGrid size={15} />}
-                  activo={pathname === `/app/w/${workspaceId}/mesa`}
+                  href={`/app/w/${workspaceId}/github`}
+                  icono={<Code2 size={15} />}
+                  activo={
+                    pathname === `/app/w/${workspaceId}/github` ||
+                    pathname === `/app/w/${workspaceId}/repositorios` ||
+                    pathname === `/app/w/${workspaceId}/base-de-datos` ||
+                    pathname === `/app/w/${workspaceId}/dev`
+                  }
                   indice={4}
                 >
-                  Mesa
+                  Código y Dev
                 </ItemNav>
               </li>
               <li>
                 <ItemNav
-                  href={`/app/w/${workspaceId}/archivos`}
-                  icono={<Files size={15} />}
-                  activo={pathname === `/app/w/${workspaceId}/archivos`}
+                  href={`/app/w/${workspaceId}/infraestructura`}
+                  icono={<Server size={15} />}
+                  activo={
+                    pathname === `/app/w/${workspaceId}/infraestructura` ||
+                    pathname === `/app/w/${workspaceId}/integraciones` ||
+                    pathname === `/app/w/${workspaceId}/red`
+                  }
                   indice={5}
                 >
-                  Biblioteca
+                  Arquitectura
                 </ItemNav>
               </li>
               <li>
                 <ItemNav
                   href={`/app/w/${workspaceId}/actividad`}
-                  icono={<History size={15} />}
-                  activo={pathname === `/app/w/${workspaceId}/actividad`}
+                  icono={<Activity size={15} />}
+                  activo={
+                    pathname === `/app/w/${workspaceId}/actividad` ||
+                    pathname === `/app/w/${workspaceId}/sesiones` ||
+                    pathname === `/app/w/${workspaceId}/auditoria`
+                  }
                   indice={6}
                 >
-                  Qué ha pasado
-                </ItemNav>
-              </li>
-              <li>
-                <ItemNav
-                  href={`/app/w/${workspaceId}/sesiones`}
-                  icono={<NotebookPen size={15} />}
-                  activo={pathname === `/app/w/${workspaceId}/sesiones`}
-                  indice={7}
-                >
-                  Sesiones
-                </ItemNav>
-              </li>
-              <li>
-                <ItemNav
-                  href={`/app/w/${workspaceId}/asistente`}
-                  icono={<Bot size={15} />}
-                  activo={pathname === `/app/w/${workspaceId}/asistente`}
-                  indice={8}
-                >
-                  Asistente
-                </ItemNav>
-              </li>
-              <li>
-                <ItemNav
-                  href={officeHref}
-                  icono={<Gamepad2 size={15} />}
-                  activo={false}
-                  indice={9}
-                  onClick={() => setMode("immersive")}
-                  sufijo={<Chip>beta</Chip>}
-                >
-                  DevVerse
+                  Pulso y auditoría
                 </ItemNav>
               </li>
             </ul>
           </div>
 
-          {/* La organización, dentro del mismo armazón. Antes había que salir
-              del workspace —«← Workspaces», elegir la organización, y ahí sí
-              aparecía Ventas o Infraestructura—: dos saltos para algo que se
-              usa a diario. Ahora es una sección más de esta misma barra, y el
-              rol para «Ajustes» se pide aparte porque no hay ruta para una
-              organización sola (mismo motivo que el armazón de organización). */}
-          {/* LOS CANALES ARRIBA, justo debajo del espacio. Estaban al final,
-              debajo de dieciséis destinos, y hacía falta desplazarse para
-              llegar a una conversación o a una llamada — que es lo que más se
-              abre en todo el día y lo que otra persona está esperando ahora
-              mismo. Las herramientas del proyecto y de la organización se
-              miran de vez en cuando; un canal, cada rato.
-
-              Y la voz antes que el texto: un canal de voz es gente esperando,
-              y un canal de texto espera a que llegues.
-
-              LA BARRA YA NO REPITE LA LISTA, y esto es lo que queda de aquella.
-              Los canales colgaban aquí enteros —voz y texto— y DevCall era otra
-              entrada que enseñaba lo mismo: la misma cosa mirada dos veces.
-              Ahora la lista vive en DevCall, que los tiene todos con quién hay
-              dentro y con los sin leer.
-
-              Y AQUÍ SE QUEDA LO ÚNICO QUE DEVCALL NO PUEDE DAR: que veas sin
-              mirar que hay alguien esperando AHORA. Una sala vacía no es una
-              noticia y se busca cuando se necesita; una con gente dentro caduca
-              en diez minutos, y para enterarte de eso no puedes tener que abrir
-              una pantalla. Por eso salen solo las ocupadas, y la sección entera
-              desaparece cuando no hay nadie en ninguna. */}
           <SalasConGente
             salas={voice}
             ocupacion={ocupacion}
@@ -489,43 +446,73 @@ export default function WorkspaceLayout({ children }: { children: ReactNode }) {
             pathname={pathname}
           />
 
-
-          {/* DOS GRUPOS Y NO UNO, porque no son lo mismo.
-              GitHub, Infraestructura, Base de datos, Integraciones y Auditoría
-              son de ESTE proyecto desde la migración 0035 — el de al lado
-              enseña otra cosa— y estaban bajo un rótulo que decía
-              «Organización». Un rótulo que miente en la barra cuesta más que
-              uno que falta, porque nadie lo comprueba: se lee una vez al
-              aprender la aplicación y ya no se vuelve a mirar.
-              Ventas y Noticias sí son de la empresa entera, y se quedan abajo
-              con Ajustes y Mi cuenta. */}
-          <div>
-            <GrupoRotulo titulo="Proyecto" />
-            <div className="capa space-y-0.5 rounded-2xl p-1.5">
-              <NavegacionOrganizacion
-                orgId={workspace.organizationId}
-                workspaceId={workspaceId}
-                pathname={pathname}
-                puedeAjustar={false}
-                indiceInicial={4}
-                grupo="proyecto"
-              />
-            </div>
+          <div className="capa space-y-0.5 rounded-2xl p-1.5">
+            <ItemNav
+              href={`/app/w/${workspaceId}/asistente`}
+              icono={<Bot size={15} />}
+              activo={pathname === `/app/w/${workspaceId}/asistente`}
+              indice={7}
+            >
+              Asistente IA
+            </ItemNav>
+            <ItemNav
+              href={officeHref}
+              icono={<Gamepad2 size={15} />}
+              activo={false}
+              indice={8}
+              onClick={() => setMode("immersive")}
+              sufijo={<Chip>beta</Chip>}
+            >
+              DevVerse
+            </ItemNav>
           </div>
 
           {rolOrganizacion && (
             <div>
-              <GrupoRotulo titulo="Organización" />
-              <div className="capa space-y-0.5 rounded-2xl p-1.5">
-                <NavegacionOrganizacion
-                  orgId={workspace.organizationId}
-                  workspaceId={workspaceId}
-                  pathname={pathname}
-                  puedeAjustar={rolOrganizacion === "owner" || rolOrganizacion === "admin"}
-                  indiceInicial={9}
-                  grupo="organizacion"
+              <button
+                type="button"
+                onClick={() => setEmpresaAbierta((v) => !v)}
+                className="flex w-full items-center justify-between px-3 pb-1 text-left cursor-pointer"
+              >
+                <Rotulo>Empresa</Rotulo>
+                <ChevronDown
+                  size={13}
+                  className={`text-faint transition-transform ${empresaAbierta ? "rotate-180" : ""}`}
                 />
-              </div>
+              </button>
+              {empresaAbierta && (
+                <div className="capa space-y-0.5 rounded-2xl p-1.5">
+                  <ItemNav
+                    href={`/app/w/${workspaceId}/ventas`}
+                    icono={<Target size={14} />}
+                    activo={pathname === `/app/w/${workspaceId}/ventas`}
+                    indice={9}
+                  >
+                    Ventas
+                  </ItemNav>
+                  <ItemNav
+                    href={`/app/w/${workspaceId}/noticias`}
+                    icono={<Megaphone size={14} />}
+                    activo={pathname === `/app/w/${workspaceId}/noticias`}
+                    indice={10}
+                  >
+                    Noticias
+                  </ItemNav>
+                  {(rolOrganizacion === "owner" || rolOrganizacion === "admin") && (
+                    <ItemNav
+                      href={`/app/w/${workspaceId}/ajustes`}
+                      icono={<Settings size={14} />}
+                      activo={
+                        pathname === `/app/w/${workspaceId}/ajustes` ||
+                        pathname === `/app/w/${workspaceId}/instalacion`
+                      }
+                      indice={11}
+                    >
+                      Ajustes y sistema
+                    </ItemNav>
+                  )}
+                </div>
+              )}
             </div>
           )}
 
@@ -554,7 +541,13 @@ export default function WorkspaceLayout({ children }: { children: ReactNode }) {
         </>
       }
     >
-      <WorkspaceProvider workspace={workspace}>{children}</WorkspaceProvider>
+      <WorkspaceProvider workspace={workspace}>
+        <SubNavegacionModulo
+          workspaceId={workspaceId}
+          conReposAlojados={capacidades.reposAlojados}
+        />
+        {children}
+      </WorkspaceProvider>
       <PaletaComandos orgId={workspace.organizationId} workspaceId={workspaceId} />
       {/* SOLO EN LA VISTA PROFESIONAL, y por eso va aquí y no en el otro
           `WorkspaceProvider` de arriba: sus pasos hablan de ramas, de tableros

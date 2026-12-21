@@ -417,7 +417,7 @@ export default function PanelPage() {
 
           <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
             <div className="flex flex-wrap items-center gap-1.5">
-              {resumenPlan.datos.fases.slice(0, 8).map((f) => (
+              {resumenPlan.datos.fases.map((f) => (
                 <span
                   key={f.etiqueta}
                   className="inline-flex items-center gap-1 rounded-lg border border-line bg-canvas/70 px-2 py-0.5 font-mono text-[10px] text-muted"
@@ -742,7 +742,7 @@ export default function PanelPage() {
               <div className="flex flex-1 flex-col items-center justify-center gap-2 text-center">
                 <Server size={18} className="text-faint" />
                 <p className="text-xs text-faint">
-                  Sin entornos conectados todavía. Se configuran en Infraestructura.
+                  Sin entornos conectados todavía. Revisa la arquitectura y conexiones del espacio.
                 </p>
               </div>
             ) : (

@@ -46,7 +46,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
           </ProveedorRiel>
         </div>
         <ActiveCallBar />
-        <MusicaBar />
+        {!pathname.endsWith("/dev") && <MusicaBar />}
       </SpotifyProvider>
     </VoiceCallProvider>
   );
