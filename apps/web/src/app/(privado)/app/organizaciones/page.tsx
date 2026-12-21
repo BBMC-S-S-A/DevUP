@@ -53,8 +53,6 @@ import { ignorar } from "@/lib/fallo";
 const ACCESOS = [
   { ruta: "buscar", icono: Search, titulo: "Buscar", pista: "En todo el equipo" },
   { ruta: "ventas", icono: TrendingUp, titulo: "Ventas", pista: "Embudo y clientes" },
-  { ruta: "github", icono: Github, titulo: "GitHub", pista: "Repos y actividad" },
-  { ruta: "dev", icono: Code2, titulo: "Entorno de dev", pista: "Editor y terminal real" },
   { ruta: "noticias", icono: Megaphone, titulo: "Noticias", pista: "Lo que publica el equipo" },
   { ruta: "ajustes", icono: Settings, titulo: "Ajustes", pista: "Miembros, foto y enlaces" },
 ] as const;
@@ -214,25 +212,9 @@ export default function OrganizationsPage() {
                   <Chip>{ROLES[org.role]}</Chip>
                 </header>
 
-                <div className="grid gap-2 border-b border-line/60 p-3 sm:grid-cols-3">
-                  {ACCESOS.map(({ ruta, icono: Icono, titulo, pista }) => {
-                    /**
-                     * El entorno de dev se entra con navegación DURA, no con
-                     * <Link>.
-                     *
-                     * WebContainer necesita que el documento esté cross-origin
-                     * aislado, y COOP/COEP solo se fijan en una carga completa:
-                     * llegar por una navegación de cliente traería las cabeceras
-                     * de la página de origen, que no las tiene. Antes esto se
-                     * resolvía aislando el sitio entero, pero eso impedía que el
-                     * reproductor de Spotify llegara a estar listo — el módulo de
-                     * DRM no se puede instanciar bajo aislamiento.
-                     *
-                     * Así cada uno tiene lo suyo: /dev aislado, el resto no.
-                     */
-                    const Enlace = ruta === "dev" ? "a" : Link;
-                    return (
-                    <Enlace
+                <div className="grid gap-2 border-b border-line/60 p-3 sm:grid-cols-2 lg:grid-cols-4">
+                  {ACCESOS.map(({ ruta, icono: Icono, titulo, pista }) => (
+                    <Link
                       key={ruta}
                       href={`/app/o/${org.id}/${ruta}`}
                       className="presionable group flex items-center gap-2.5 rounded-xl border border-line bg-raised/40 px-3 py-2.5 hover:border-accent/40 hover:bg-accent-soft/40"
@@ -246,9 +228,8 @@ export default function OrganizationsPage() {
                         </span>
                         <span className="block truncate text-[11px] text-faint">{pista}</span>
                       </span>
-                    </Enlace>
-                    );
-                  })}
+                    </Link>
+                  ))}
                 </div>
 
                 <div className="p-3">
@@ -288,10 +269,17 @@ export default function OrganizationsPage() {
                       </div>
                     )}
 
+                    {!fallo && lista.length === 0 && (
+                      <div className="rounded-xl border border-accent/30 bg-accent-soft/30 px-3.5 py-3 text-xs text-muted">
+                        Crea un workspace en <strong className="text-ink">{org.name}</strong> para abrir el
+                        Dashboard completo: <strong className="text-ink">Tablero/Gantt, Chat y Llamadas (DevCall), Cerebro .md, GitHub, Infraestructura y Zona Dev</strong>.
+                      </div>
+                    )}
+
                     {lista.map((workspace) => (
                       <Link
                         key={workspace.id}
-                        href={`/app/w/${workspace.id}`}
+                        href={`/app/w/${workspace.id}/panel`}
                         className="presionable group flex items-center gap-3 rounded-xl border border-line/70 bg-surface/60 px-3 py-2.5 hover:border-line-strong hover:bg-raised"
                       >
                         <span className="grid size-7 shrink-0 place-items-center rounded-lg border border-line bg-canvas/60 text-faint transition-colors duration-[160ms] group-hover:text-accent">
@@ -763,6 +751,7 @@ function NewOrganization({
   onCreated: () => Promise<void>;
   hasAny: boolean;
 }) {
+  const router = useRouter();
   const [open, setOpen] = useState(!hasAny);
   const [name, setName] = useState("");
   const [slug, setSlug] = useState("");
@@ -807,8 +796,26 @@ function NewOrganization({
             setError(null);
             setBusy(true);
             try {
-              await api.post("/organizations", { name, slug });
+              const created = await api.post<{ organization?: Organization }>("/organizations", { name, slug });
               toast.success(`Organización «${name}» creada`);
+              const orgIdNueva = created?.organization?.id;
+              if (orgIdNueva) {
+                try {
+                  const ws = await api.post<{ workspace: Workspace }>(`/organizations/${orgIdNueva}/workspaces`, {
+                    name: name.trim(),
+                    visibility: "shared",
+                  });
+                  if (ws?.workspace?.id) {
+                    setName("");
+                    setSlug("");
+                    setOpen(false);
+                    router.push(`/app/w/${ws.workspace.id}/panel`);
+                    return;
+                  }
+                } catch {
+                  // si falla auto-crear el workspace, se recarga la lista normal
+                }
+              }
               setName("");
               setSlug("");
               setOpen(false);

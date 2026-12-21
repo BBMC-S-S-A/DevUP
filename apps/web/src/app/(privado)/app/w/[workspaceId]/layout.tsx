@@ -2,6 +2,7 @@
 
 import {
   ArrowLeft,
+  BookOpen,
   Bot,
   Files,
   Gamepad2,
@@ -9,8 +10,6 @@ import {
   KanbanSquare,
   History,
   NotebookPen,
-  Building2,
-  Inbox,
   LayoutDashboard,
   PhoneCall,
   LayoutGrid,
@@ -271,12 +270,12 @@ export default function WorkspaceLayout({ children }: { children: ReactNode }) {
               quiere salir también de la empresa. */}
           {!hayRiel && (
             <Link
-              href={`/app/o/${workspace.organizationId}`}
+              href="/app/organizaciones"
               className="presionable -ml-1 mb-3 inline-flex items-center gap-1.5 rounded-lg px-1 py-0.5
                 text-[11px] text-muted hover:text-accent-bright"
             >
               <ArrowLeft size={12} />
-              Organización
+              Organizaciones
             </Link>
           )}
 
@@ -334,75 +333,37 @@ export default function WorkspaceLayout({ children }: { children: ReactNode }) {
             Buscar
           </Link>
 
-          {/* LA PORTADA GLOBAL SIGUE AQUÍ, FUERA DEL GRUPO, por el motivo del
-              §5 de CAMINOS.md: no es una pantalla de este espacio, es la que
-              contesta «¿qué tengo, en todos?», y meterla dentro del grupo
-              «Espacio» la convertiría en una pantalla más de este espacio. Eso
-              no cambia: sigue fuera del grupo y sigue encima de Panel.
-
-              LO QUE CAMBIA ES EL RÓTULO, y es lo que estaba mintiendo. Se
-              llamaba «Inicio» dentro de un espacio, y ahí «Inicio» solo puede
-              querer decir una cosa: el inicio de ESTE espacio. Quien lo pulsa
-              estando en Gestek aterriza en una pantalla que suma Gestek y
-              devup —«52 tareas en 2 espacios»— sin que nada le haya avisado de
-              que salía. La pantalla está bien; el rótulo la presentaba como
-              otra cosa.
-
-              Y ENCIMA VA LA VUELTA A LA ORGANIZACIÓN, que es lo que de verdad
-              faltaba: desde dentro de un espacio no había forma de subir un
-              nivel. La única salida llevaba a `/app/organizaciones` —la lista
-              de TODAS— que es subir dos y aterrizar en otro sitio. */}
-          <Link
-            href={`/app/o/${workspace.organizationId}`}
-            style={retraso(1)}
-            className="devup-entrada presionable flex h-9 items-center gap-2 rounded-xl border border-line
-              bg-canvas/50 px-2.5 text-[13px] text-muted
-              hover:border-line-strong hover:bg-canvas hover:text-ink"
-          >
-            <Building2 size={13} className="shrink-0 text-faint" />
-            Organización
-          </Link>
-
-          <Link
-            href="/app/inicio"
-            style={retraso(2)}
-            aria-current={pathname === "/app/inicio" ? "page" : undefined}
-            className={`devup-entrada presionable flex h-9 items-center gap-2 rounded-xl border px-2.5
-              text-[13px] hover:border-line-strong hover:bg-canvas hover:text-ink ${
-                pathname === "/app/inicio"
-                  ? "border-accent/40 bg-accent-soft/50 text-accent-bright"
-                  : "border-line bg-canvas/50 text-muted"
-              }`}
-          >
-            <Inbox size={13} className="shrink-0 text-faint" />
-            Todo lo mío
-          </Link>
-
           <div>
             <GrupoRotulo titulo="Espacio" />
-            {/* Los destinos fijos del espacio van en su propia capa, separados
-                de los canales de abajo. No es adorno: los canales entran y
-                salen —se crean, se borran, cambian de nombre— y estos cinco no
-                se mueven nunca. Meterlos en una capa dice cuál de las dos
-                listas es el mapa y cuál es el contenido. */}
             <ul className="capa space-y-0.5 rounded-2xl p-1.5">
               <li>
-                {/* DevCall va el primero del grupo porque es lo único de esta
-                    lista donde hay alguien esperando. El resto —el panel, la
-                    mesa, el tablero— sigue ahí dentro de una hora; una sala con
-                    gente dentro, no. */}
+                <ItemNav
+                  href={`/app/w/${workspaceId}/panel`}
+                  icono={<LayoutDashboard size={15} />}
+                  activo={pathname === `/app/w/${workspaceId}/panel`}
+                  indice={0}
+                >
+                  Panel
+                </ItemNav>
+              </li>
+              <li>
+                <ItemNav
+                  href={`/app/w/${workspaceId}/board`}
+                  icono={<KanbanSquare size={15} />}
+                  activo={pathname === `/app/w/${workspaceId}/board`}
+                  indice={1}
+                >
+                  Tablero y Gantt
+                </ItemNav>
+              </li>
+              <li>
                 <ItemNav
                   href={`/app/w/${workspaceId}/devcall`}
                   icono={<PhoneCall size={15} />}
-                  activo={pathname === `/app/w/${workspaceId}/devcall`}
-                  indice={0}
+                  activo={pathname === `/app/w/${workspaceId}/devcall` || pathname.startsWith(`/app/w/${workspaceId}/c/`)}
+                  indice={2}
                   resaltado={sinLeerTotal > 0}
                   sufijo={
-                    // EL CONTADOR SE MUDA AQUÍ CON LA LISTA. Iba en cada canal
-                    // de la barra; si la lista se va y el contador no la sigue,
-                    // lo que se pierde es enterarte de que alguien te escribió
-                    // — que no es un detalle de la mudanza, es lo que la barra
-                    // hacía por ti.
                     sinLeerTotal > 0 ? (
                       <span
                         title={`${sinLeerTotal} sin leer en los canales`}
@@ -415,117 +376,75 @@ export default function WorkspaceLayout({ children }: { children: ReactNode }) {
                     ) : null
                   }
                 >
-                  DevCall
+                  Chat y llamadas
                 </ItemNav>
               </li>
               <li>
-                {/* El panel es la única pieza de esta lista que no es de este
-                    workspace en sentido estricto —vive por persona, ver
-                    /me/dashboard— pero entrar desde aquí es lo natural: es donde
-                    ya se está mirando este espacio de trabajo. */}
                 <ItemNav
-                  href={`/app/w/${workspaceId}/panel`}
-                  icono={<LayoutDashboard size={15} />}
-                  activo={pathname === `/app/w/${workspaceId}/panel`}
-                  indice={0}
+                  href={`/app/w/${workspaceId}/cerebro`}
+                  icono={<BookOpen size={15} />}
+                  activo={pathname === `/app/w/${workspaceId}/cerebro`}
+                  indice={3}
                 >
-                  Panel
+                  Cerebro .md
                 </ItemNav>
               </li>
               <li>
-                {/* La mesa va justo debajo del panel porque son la misma
-                    idea a dos escalas: el panel coloca tarjetas de un vistazo,
-                    la mesa coloca herramientas para trabajar en ellas. */}
                 <ItemNav
                   href={`/app/w/${workspaceId}/mesa`}
                   icono={<LayoutGrid size={15} />}
                   activo={pathname === `/app/w/${workspaceId}/mesa`}
-                  indice={1}
+                  indice={4}
                 >
                   Mesa
                 </ItemNav>
               </li>
               <li>
-                {/* La biblioteca vivía en la raíz del workspace
-                    (`/app/w/[workspaceId]`), que era también donde aterrizaba
-                    cualquiera que acabara de crear o de entrar a un workspace.
-                    Se movió a su propia ruta porque una biblioteca vacía no es
-                    lo primero que alguien nuevo debería ver: ver
-                    `w/[workspaceId]/page.tsx`, que ahora manda al canal
-                    general en su lugar. */}
                 <ItemNav
                   href={`/app/w/${workspaceId}/archivos`}
                   icono={<Files size={15} />}
                   activo={pathname === `/app/w/${workspaceId}/archivos`}
-                  indice={1}
+                  indice={5}
                 >
                   Biblioteca
                 </ItemNav>
               </li>
               <li>
                 <ItemNav
-                  href={`/app/w/${workspaceId}/board`}
-                  icono={<KanbanSquare size={15} />}
-                  activo={pathname === `/app/w/${workspaceId}/board`}
-                  indice={2}
-                >
-                  Tablero
-                </ItemNav>
-              </li>
-              <li>
-                {/* «Qué ha pasado aquí» va junto al tablero y no junto a la
-                    auditoría, aunque las dos lean el mismo registro. La
-                    auditoría contesta «¿quién ha hecho cuánto?» y se abre
-                    cuando toca revisar; esto contesta «¿qué me he perdido?» y
-                    se abre al llegar. Quien vuelve un lunes no está auditando a
-                    nadie. */}
-                <ItemNav
                   href={`/app/w/${workspaceId}/actividad`}
                   icono={<History size={15} />}
                   activo={pathname === `/app/w/${workspaceId}/actividad`}
-                  indice={2}
+                  indice={6}
                 >
                   Qué ha pasado
                 </ItemNav>
               </li>
               <li>
-                {/* Justo debajo de «Qué ha pasado»: aquello son los hechos uno a
-                    uno, esto las sesiones enteras con su porqué. Se abren al
-                    llegar, igual que aquello. */}
                 <ItemNav
                   href={`/app/w/${workspaceId}/sesiones`}
                   icono={<NotebookPen size={15} />}
                   activo={pathname === `/app/w/${workspaceId}/sesiones`}
-                  indice={2}
+                  indice={7}
                 >
                   Sesiones
                 </ItemNav>
               </li>
               <li>
-                {/* El asistente va con el trabajo y no en un apartado aparte:
-                    se le pregunta POR el tablero, el panel y la biblioteca, asi
-                    que su sitio es junto a ellos. Usa la clave de cada persona
-                    -DevUP no compra inferencia-, y quien no la haya puesto se
-                    encuentra ahi la explicacion y el enlace, en vez de un
-                    error. */}
                 <ItemNav
                   href={`/app/w/${workspaceId}/asistente`}
                   icono={<Bot size={15} />}
                   activo={pathname === `/app/w/${workspaceId}/asistente`}
-                  indice={3}
+                  indice={8}
                 >
                   Asistente
                 </ItemNav>
               </li>
               <li>
-                {/* DevVerse es opcional y se entra a ella a propósito. Va la
-                    última del grupo y sin resaltar: quien no la quiera no debería
-                    tropezarse con ella. */}
                 <ItemNav
                   href={officeHref}
                   icono={<Gamepad2 size={15} />}
                   activo={false}
-                  indice={3}
+                  indice={9}
                   onClick={() => setMode("immersive")}
                   sufijo={<Chip>beta</Chip>}
                 >
@@ -580,41 +499,34 @@ export default function WorkspaceLayout({ children }: { children: ReactNode }) {
               aprender la aplicación y ya no se vuelve a mirar.
               Ventas y Noticias sí son de la empresa entera, y se quedan abajo
               con Ajustes y Mi cuenta. */}
-          {rolOrganizacion && (
-            <>
-              <div>
-                <GrupoRotulo titulo="Proyecto" />
-                {/* `div` y no `ul`: `NavegacionOrganizacion` no envuelve sus
-                    destinos en `<li>` —los mismos elementos van también sueltos
-                    en el armazón de organización—, así que un `<ul>` aquí
-                    dejaría hijos que no son `<li>` directamente dentro de una
-                    lista. */}
-                <div className="capa space-y-0.5 rounded-2xl p-1.5">
-                  <NavegacionOrganizacion
-                    orgId={workspace.organizationId}
-                    workspaceId={workspaceId}
-                    pathname={pathname}
-                    puedeAjustar={false}
-                    indiceInicial={4}
-                    grupo="proyecto"
-                  />
-                </div>
-              </div>
+          <div>
+            <GrupoRotulo titulo="Proyecto" />
+            <div className="capa space-y-0.5 rounded-2xl p-1.5">
+              <NavegacionOrganizacion
+                orgId={workspace.organizationId}
+                workspaceId={workspaceId}
+                pathname={pathname}
+                puedeAjustar={false}
+                indiceInicial={4}
+                grupo="proyecto"
+              />
+            </div>
+          </div>
 
-              <div>
-                <GrupoRotulo titulo="Organización" />
-                <div className="capa space-y-0.5 rounded-2xl p-1.5">
-                  <NavegacionOrganizacion
-                    orgId={workspace.organizationId}
-                    workspaceId={workspaceId}
-                    pathname={pathname}
-                    puedeAjustar={rolOrganizacion === "owner" || rolOrganizacion === "admin"}
-                    indiceInicial={9}
-                    grupo="organizacion"
-                  />
-                </div>
+          {rolOrganizacion && (
+            <div>
+              <GrupoRotulo titulo="Organización" />
+              <div className="capa space-y-0.5 rounded-2xl p-1.5">
+                <NavegacionOrganizacion
+                  orgId={workspace.organizationId}
+                  workspaceId={workspaceId}
+                  pathname={pathname}
+                  puedeAjustar={rolOrganizacion === "owner" || rolOrganizacion === "admin"}
+                  indiceInicial={9}
+                  grupo="organizacion"
+                />
               </div>
-            </>
+            </div>
           )}
 
         </nav>
