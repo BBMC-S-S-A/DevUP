@@ -555,7 +555,9 @@ function PanelYoutube({
   // sin ningún error. Colgarlo del body lo saca de esa cadena.
   const [montado, setMontado] = useState(false);
   useEffect(() => setMontado(true), []);
-  if (!montado) return null;
+  // En páginas con aislamiento COOP/COEP (como /dev con WebContainers),
+  // YouTube embed falla por ERR_BLOCKED_BY_RESPONSE; evitar montarlo allí.
+  if (!montado || (typeof window !== "undefined" && window.crossOriginIsolated)) return null;
 
   return createPortal(
     <div
