@@ -45,7 +45,7 @@ const PLANES: PlanDetalle[] = [
     s3: "Solo almacenamiento local",
     miembros: "1 desarrollador (uso personal)",
     obtienes: [
-      "Instalador DevUp Desktop completo (.exe Windows / Mac)",
+      "Instalador DevUP completo (.exe Windows / Mac)",
       "Proyectos, Git, PLAN.md y Cerebro Obsidian ilimitados en local",
       "Zona Dev completa: Model Router, Guardrails y Laboratorio IA",
       "DevDrawer local con exportación a Markdown",
@@ -226,16 +226,16 @@ export default function PreciosPage() {
             <div className="flex items-center justify-between gap-2">
               <strong className="text-base text-white">Descarga e inicia ahora</strong>
               <span className="font-mono text-[11px] px-2 py-0.5 rounded-full bg-emerald-400/15 text-emerald-300 border border-emerald-400/30">
-                v0.9.1 listo
+                v0.9.2 listo
               </span>
             </div>
             <p className="text-xs text-slate-400 leading-relaxed">
-              Instala DevUp Desktop en tu equipo para ejecutar código, consola y Atenea local; conecta tu cuenta Google para activar tu plan en segundos.
+              Instala DevUP en tu equipo para ejecutar código, consola y Atenea local; conecta tu cuenta Google para activar tu plan en segundos.
             </p>
 
             <div className="grid gap-2.5">
               <a
-                href="https://github.com/BBMC-S-S-A/DevUP/releases/download/v0.9.1/DevUp-Setup-0.9.1.exe"
+                href="https://github.com/BBMC-S-S-A/DevUP/releases/download/v0.9.2/DevUP-Setup-0.9.2.exe"
                 target="_blank"
                 rel="noreferrer"
                 className="flex items-center justify-between gap-3 rounded-xl bg-gradient-to-r from-blue-500 via-sky-400 to-violet-500 px-4 py-3 text-slate-950 font-semibold text-xs hover:brightness-110 transition"
@@ -244,7 +244,7 @@ export default function PreciosPage() {
                 <Download className="w-4 h-4" />
               </a>
               <a
-                href="https://github.com/BBMC-S-S-A/DevUP/releases/tag/v0.9.1"
+                href="https://github.com/BBMC-S-S-A/DevUP/releases/tag/v0.9.2"
                 target="_blank"
                 rel="noreferrer"
                 className="flex items-center justify-between gap-3 rounded-xl bg-white/5 border border-white/15 px-4 py-3 text-white font-medium text-xs hover:border-sky-400/60 transition"
