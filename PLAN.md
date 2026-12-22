@@ -8,7 +8,8 @@ Stack: Next.js 15 + Cloudflare Workers (OpenNext) + Fastify + PostgreSQL 18 (RLS
 - [x] Provisionar bucket S3 nativo `devup-files` y consolidar servicio único `api` con App Sleeping
 - [x] Activar inicio de sesión con Google OAuth para Web y Desktop (`/auth/google`)
 - [x] Configurar GitHub Actions (`desplegar.yml`) para despliegue rápido a Cloudflare Workers (`solo_web`)
-- [ ] Fusionar PR #100 (`feat/google-escritorio`) y configurar subdominio propio de API (`COOKIE_SAME_SITE=lax`)
+- [x] Fusionar PR #100 (`feat/google-escritorio`)
+- [ ] Configurar subdominio propio de API (`COOKIE_SAME_SITE=lax`)
 - [ ] Configurar los 4 secretos de respaldo cifrado en `.github/workflows/respaldo.yml`
 
 ## Fase 2 · Nueva Landing Profesional y Estética Unificada (L1 – L4)
