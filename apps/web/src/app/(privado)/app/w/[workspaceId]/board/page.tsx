@@ -9,6 +9,7 @@ import {
   GitBranch,
   KanbanSquare,
   Loader2,
+  MoreHorizontal,
   Table2,
   Upload,
   X,
@@ -69,9 +70,22 @@ export default function BoardPage() {
   const [faseFiltro, setFaseFiltro] = useState<string>("");
   const [repoSyncSlug, setRepoSyncSlug] = useState<string>("");
   const [sincronizandoPlan, setSincronizandoPlan] = useState(false);
+  const [menuPlanAbierto, setMenuPlanAbierto] = useState(false);
   const [avisoPlan, setAvisoPlan] = useState<string | null>(null);
   const [guardandoFechaId, setGuardandoFechaId] = useState<string | null>(null);
   const inputPlanRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!menuPlanAbierto) return;
+    const cerrar = () => setMenuPlanAbierto(false);
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") cerrar(); };
+    window.addEventListener("click", cerrar);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("click", cerrar);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [menuPlanAbierto]);
 
   const claveTablero = `/workspaces/${workspaceId}/board`;
   const claveResumen = `/workspaces/${workspaceId}/plan/resumen`;
@@ -247,19 +261,19 @@ export default function BoardPage() {
   const fases = resumen.datos?.fases ?? [];
 
   return (
-    <div className="px-8 py-8">
-      <header className="mb-5 flex flex-wrap items-start justify-between gap-3">
+    <div className="px-6 lg:px-8 py-6">
+      <header className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-base font-semibold">Tablero y Cronograma</h1>
-          <p className="mt-1 text-xs text-faint">
+          <p className="mt-0.5 text-xs text-faint">
             {workspace.visibility === "personal"
-              ? "Este workspace es personal: nadie más de la organización ve estas tareas."
-              : `Qué está haciendo el equipo en ${workspace.name}.`}
+              ? "Espacio personal · privado."
+              : `Seguimiento de ${workspace.name}.`}
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-full border border-line bg-raised p-0.5 text-xs">
+        <div className="flex items-center gap-2">
+          <div className="inline-flex rounded-full border border-line/80 bg-raised/70 p-0.5 text-xs">
             <button
               type="button"
               onClick={() => setVista("kanban")}
@@ -290,14 +304,6 @@ export default function BoardPage() {
           </div>
 
           <input
-            type="text"
-            placeholder="repoSlug (ej. frontend)"
-            value={repoSyncSlug}
-            onChange={(e) => setRepoSyncSlug(e.target.value)}
-            className="w-36 rounded-lg border border-line bg-canvas px-2.5 py-1 text-xs text-ink placeholder:text-faint focus:border-accent focus:outline-none"
-          />
-
-          <input
             ref={inputPlanRef}
             type="file"
             accept=".md,.markdown,text/markdown"
@@ -308,124 +314,128 @@ export default function BoardPage() {
               if (archivo) void importarPlanMd(archivo);
             }}
           />
-          <Boton
-            tamano="sm"
-            variante="fantasma"
-            icono={<Upload size={13} />}
-            disabled={sincronizandoPlan}
-            onClick={() => inputPlanRef.current?.click()}
-          >
-            Sincronizar PLAN.md
-          </Boton>
-          <Boton
-            tamano="sm"
-            variante="fantasma"
-            icono={<Download size={13} />}
-            disabled={sincronizandoPlan}
-            onClick={() => void exportarPlanMd()}
-          >
-            Exportar PLAN.md
-          </Boton>
-        </div>
-      </header>
 
-      {/* Progreso ejecutivo por Fase (Bloque 1) */}
-      {prog && prog.total > 0 && (
-        <Tarjeta className="mb-5 p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5 flex-wrap">
-              <Rotulo>Avance del plan</Rotulo>
-              <span className="font-mono text-xs font-semibold text-ink">
-                {prog.hechas}/{prog.total} hechas ({prog.porcentaje}%)
-              </span>
-              {prog.enCurso > 0 && (
-                <span className="rounded-full border border-accent/40 bg-accent-soft/50 px-2 py-0.5 font-mono text-[10px] text-accent">
-                  {prog.enCurso} en curso
-                </span>
-              )}
-              <span className="font-mono text-[10px] text-faint">
-                {prog.conFecha} con fecha Gantt
-              </span>
-            </div>
-
-            {reposDetectados.length > 0 && (
-              <div className="flex items-center gap-1 flex-wrap text-[11px]">
+          <div className="relative">
+            <button
+              type="button"
+              title="Acciones de PLAN.md"
+              onClick={(e) => {
+                e.stopPropagation();
+                setMenuPlanAbierto((v) => !v);
+              }}
+              className="grid size-8 place-items-center rounded-full border border-line bg-raised/70 text-muted hover:border-accent hover:text-ink cursor-pointer transition"
+            >
+              <MoreHorizontal size={15} />
+            </button>
+            {menuPlanAbierto && (
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="absolute right-0 top-10 z-30 w-60 rounded-xl border border-line-strong bg-surface p-2 shadow-2xl grid gap-1.5"
+              >
+                <div className="px-1 pt-0.5 text-[10px] font-mono uppercase tracking-wider text-faint">
+                  Sincronizar PLAN.md
+                </div>
+                <input
+                  type="text"
+                  placeholder="repoSlug opcional (ej. frontend)"
+                  value={repoSyncSlug}
+                  onChange={(e) => setRepoSyncSlug(e.target.value)}
+                  className="w-full rounded-lg border border-line bg-canvas px-2.5 py-1.5 text-xs text-ink placeholder:text-faint focus:border-accent focus:outline-none"
+                />
                 <button
                   type="button"
-                  onClick={() => setRepoFiltro("")}
-                  className={`rounded-full border px-2.5 py-0.5 cursor-pointer ${
-                    !repoFiltro ? "border-accent bg-accent text-white font-medium" : "border-line bg-raised text-muted"
-                  }`}
+                  disabled={sincronizandoPlan}
+                  onClick={() => {
+                    setMenuPlanAbierto(false);
+                    inputPlanRef.current?.click();
+                  }}
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-ink hover:bg-raised cursor-pointer disabled:opacity-50"
                 >
-                  Todos los repos
+                  <Upload size={13} className="text-accent" /> Sincronizar PLAN.md
                 </button>
-                {reposDetectados.map((slug) => (
-                  <button
-                    key={slug}
-                    type="button"
-                    onClick={() => setRepoFiltro(slug === repoFiltro ? "" : slug)}
-                    className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 cursor-pointer ${
-                      repoFiltro === slug ? "border-accent bg-accent text-white font-medium" : "border-line bg-raised text-muted"
-                    }`}
-                  >
-                    <GitBranch size={11} /> {slug}
-                  </button>
-                ))}
+                <button
+                  type="button"
+                  disabled={sincronizandoPlan}
+                  onClick={() => {
+                    setMenuPlanAbierto(false);
+                    void exportarPlanMd();
+                  }}
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-ink hover:bg-raised cursor-pointer disabled:opacity-50"
+                >
+                  <Download size={13} className="text-muted" /> Exportar PLAN.md
+                </button>
               </div>
             )}
           </div>
+        </div>
+      </header>
 
-          <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-raised">
-            <div
-              className="h-full rounded-full bg-accent transition-all duration-300"
-              style={{ width: `${prog.porcentaje}%` }}
-            />
+      {/* Barra compacta de avance y filtros (1 sola fila limpia) */}
+      {prog && prog.total > 0 && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line/70 bg-surface/60 px-3.5 py-2.5">
+          <div className="flex items-center gap-3 min-w-0">
+            <Rotulo>Avance</Rotulo>
+            <span className="font-mono text-xs font-semibold text-ink whitespace-nowrap">
+              {prog.hechas}/{prog.total} ({prog.porcentaje}%)
+            </span>
+            <div className="h-1.5 w-28 sm:w-40 overflow-hidden rounded-full bg-raised shrink-0">
+              <div
+                className="h-full rounded-full bg-accent transition-all duration-300"
+                style={{ width: `${prog.porcentaje}%` }}
+              />
+            </div>
+            {prog.enCurso > 0 && (
+              <span className="hidden sm:inline font-mono text-[10px] text-muted whitespace-nowrap">
+                {prog.enCurso} en curso
+              </span>
+            )}
           </div>
 
-          {fases.length > 0 && (
-            <div className="mt-3 flex flex-wrap gap-1.5">
-              {faseFiltro && (
-                <button
-                  type="button"
-                  onClick={() => setFaseFiltro("")}
-                  className="inline-flex items-center gap-1 rounded-lg border border-accent bg-accent px-2.5 py-1 text-[11px] font-medium text-white cursor-pointer"
-                >
-                  Todas las fases <X size={11} />
-                </button>
-              )}
-              {fases.map((f) => {
-                const activa = faseFiltro === f.etiqueta;
-                return (
-                  <button
-                    key={f.etiqueta}
-                    type="button"
-                    onClick={() => setFaseFiltro(activa ? "" : f.etiqueta)}
-                    title={`Filtrar tablero y cronograma por ${f.etiqueta}`}
-                    className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] cursor-pointer transition ${
-                      activa
-                        ? "border-accent bg-accent-soft text-ink font-semibold"
-                        : "border-line bg-raised/70 text-ink hover:border-accent/60"
-                    }`}
-                  >
-                    <span className="font-medium">{f.etiqueta}</span>
-                    <span className="font-mono text-[10px] text-muted">
-                      {f.hechas}/{f.total}
-                    </span>
-                    <span
-                      className="h-1.5 w-8 overflow-hidden rounded-full bg-canvas"
-                      title={`${f.porcentaje}%`}
-                    >
-                      <span
-                        className="block h-full rounded-full bg-live"
-                        style={{ width: `${f.porcentaje}%` }}
-                      />
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </Tarjeta>
+          <div className="flex items-center gap-2 flex-wrap">
+            {reposDetectados.length > 0 && (
+              <select
+                aria-label="Filtrar por repositorio"
+                value={repoFiltro}
+                onChange={(e) => setRepoFiltro(e.target.value)}
+                className="rounded-lg border border-line bg-canvas px-2.5 py-1 text-xs text-ink focus:border-accent focus:outline-none cursor-pointer"
+              >
+                <option value="">Todos los repos</option>
+                {reposDetectados.map((slug) => (
+                  <option key={slug} value={slug}>
+                    {slug}
+                  </option>
+                ))}
+              </select>
+            )}
+            {fases.length > 0 && (
+              <select
+                aria-label="Filtrar por fase"
+                value={faseFiltro}
+                onChange={(e) => setFaseFiltro(e.target.value)}
+                className="rounded-lg border border-line bg-canvas px-2.5 py-1 text-xs text-ink focus:border-accent focus:outline-none cursor-pointer"
+              >
+                <option value="">Todas las fases</option>
+                {fases.map((f) => (
+                  <option key={f.etiqueta} value={f.etiqueta}>
+                    {f.etiqueta} ({f.hechas}/{f.total})
+                  </option>
+                ))}
+              </select>
+            )}
+            {(repoFiltro || faseFiltro) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setRepoFiltro("");
+                  setFaseFiltro("");
+                }}
+                className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] text-muted hover:text-ink hover:bg-raised cursor-pointer"
+              >
+                Limpiar <X size={11} />
+              </button>
+            )}
+          </div>
+        </div>
       )}
 
       {avisoPlan && (

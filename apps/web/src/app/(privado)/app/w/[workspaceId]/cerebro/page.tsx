@@ -4,6 +4,7 @@ import {
   BookOpen,
   FileText,
   GitBranch,
+  MoreHorizontal,
   Network,
   Pencil,
   Plus,
@@ -626,8 +627,21 @@ export default function CerebroPage() {
   const [tituloEdit, setTituloEdit] = useState("");
   const [contenidoEdit, setContenidoEdit] = useState("");
   const [guardando, setGuardando] = useState(false);
+  const [menuCerebroAbierto, setMenuCerebroAbierto] = useState(false);
   const [aviso, setAviso] = useState<string | null>(null);
   const inputFilesRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!menuCerebroAbierto) return;
+    const cerrar = () => setMenuCerebroAbierto(false);
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") cerrar(); };
+    window.addEventListener("click", cerrar);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("click", cerrar);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [menuCerebroAbierto]);
 
   const notas = recurso.datos?.notes ?? [];
   const grafo = recurso.datos?.grafo ?? { nodos: [], aristas: [] };
@@ -814,20 +828,19 @@ export default function CerebroPage() {
   }, [grafo.nodos]);
 
   return (
-    <div className="px-8 py-8 grid gap-5">
-      <header className="flex flex-wrap items-start justify-between gap-3">
+    <div className="px-6 lg:px-8 py-6 grid gap-4">
+      <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-base font-semibold flex items-center gap-2">
-            <BookOpen size={17} className="text-accent" /> Cerebro PKM en la nube
+            <BookOpen size={17} className="text-accent" /> Cerebro PKM
           </h1>
-          <p className="mt-1 text-xs text-faint">
-            Documentación viva sincronizada desde <code className="font-mono">docs/notas/*.md</code> con{" "}
-            <code className="font-mono">[[wikilinks]]</code>, diagramas Mermaid y grafo compartido.
+          <p className="mt-0.5 text-xs text-faint">
+            Notas <code className="font-mono">.md</code> sincronizadas con <code className="font-mono">[[wikilinks]]</code> y grafo compartido.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-full border border-line bg-raised p-0.5 text-xs">
+        <div className="flex items-center gap-2">
+          <div className="inline-flex rounded-full border border-line/80 bg-raised/70 p-0.5 text-xs">
             <button
               type="button"
               onClick={() => setVista("documento")}
@@ -849,14 +862,6 @@ export default function CerebroPage() {
           </div>
 
           <input
-            type="text"
-            placeholder="repoSlug (ej. frontend)"
-            value={repoSubida}
-            onChange={(e) => setRepoSubida(e.target.value)}
-            className="w-36 rounded-lg border border-line bg-canvas px-2.5 py-1 text-xs text-ink placeholder:text-faint"
-          />
-
-          <input
             ref={inputFilesRef}
             type="file"
             multiple
@@ -867,15 +872,7 @@ export default function CerebroPage() {
               e.target.value = "";
             }}
           />
-          <Boton
-            tamano="sm"
-            variante="fantasma"
-            icono={<Upload size={13} />}
-            disabled={guardando}
-            onClick={() => inputFilesRef.current?.click()}
-          >
-            Subir .md
-          </Boton>
+
           <Boton
             tamano="sm"
             variante="primario"
@@ -900,6 +897,48 @@ export default function CerebroPage() {
           >
             Nueva nota
           </Boton>
+
+          <div className="relative">
+            <button
+              type="button"
+              title="Más opciones de Cerebro"
+              onClick={(e) => {
+                e.stopPropagation();
+                setMenuCerebroAbierto((v) => !v);
+              }}
+              className="grid size-8 place-items-center rounded-full border border-line bg-raised/70 text-muted hover:border-accent hover:text-ink cursor-pointer transition"
+            >
+              <MoreHorizontal size={15} />
+            </button>
+            {menuCerebroAbierto && (
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="absolute right-0 top-10 z-30 w-60 rounded-xl border border-line-strong bg-surface p-2 shadow-2xl grid gap-1.5"
+              >
+                <div className="px-1 pt-0.5 text-[10px] font-mono uppercase tracking-wider text-faint">
+                  Importación de notas
+                </div>
+                <input
+                  type="text"
+                  placeholder="repoSlug opcional (ej. frontend)"
+                  value={repoSubida}
+                  onChange={(e) => setRepoSubida(e.target.value)}
+                  className="w-full rounded-lg border border-line bg-canvas px-2.5 py-1.5 text-xs text-ink placeholder:text-faint focus:border-accent focus:outline-none"
+                />
+                <button
+                  type="button"
+                  disabled={guardando}
+                  onClick={() => {
+                    setMenuCerebroAbierto(false);
+                    inputFilesRef.current?.click();
+                  }}
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-ink hover:bg-raised cursor-pointer disabled:opacity-50"
+                >
+                  <Upload size={13} className="text-accent" /> Subir archivos .md
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </header>
 

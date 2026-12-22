@@ -107,18 +107,18 @@ export function SubNavegacionModulo({
   if (!grupo || grupo.pestanas.length < 2) return null;
 
   return (
-    <div className="sticky top-0 z-20 border-b border-line/60 bg-canvas/90 backdrop-blur-xl">
-      <div className="mx-auto flex max-w-[90rem] items-center justify-between gap-3 overflow-x-auto px-8 py-2.5">
+    <div className="sticky top-0 z-20 border-b border-line/50 bg-canvas/85 backdrop-blur-xl">
+      <div className="mx-auto flex h-12 max-w-[90rem] items-center justify-between gap-3 overflow-x-auto px-6 lg:px-8">
         <span className="shrink-0 text-xs font-medium tracking-tight text-muted">
           {grupo.titulo}
         </span>
         <nav
           aria-label={`Vistas de ${grupo.titulo}`}
-          className="inline-flex items-center gap-0.5 rounded-full border border-line/80 bg-raised/70 p-0.5"
+          className="inline-flex items-center gap-0.5 rounded-full border border-line/70 bg-raised/60 p-0.5"
         >
           {grupo.pestanas.map((p) => {
             const activa = pathname === p.href || pathname.startsWith(`${p.href}/`);
-            const cls = `presionable shrink-0 rounded-full px-3.5 py-1 text-xs transition-all ${
+            const cls = `presionable shrink-0 rounded-full px-3 py-1 text-xs transition-all ${
               activa
                 ? "bg-accent font-medium text-white shadow-sm"
                 : "text-muted hover:text-ink"
