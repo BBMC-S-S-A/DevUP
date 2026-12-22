@@ -59,6 +59,27 @@ function tonoVencimiento(dueDate: string, hoy: string): string {
   return "border-line text-muted";
 }
 
+function esTagDeFase(nombre: string): boolean {
+  return /^(fase[-_\s]|base$|sprint[-_\s])/i.test(nombre.trim());
+}
+
+function detectarFaseDeTarea(task: Task): string {
+  const tagFase = task.tags.find((t) => esTagDeFase(t.name));
+  if (tagFase) return tagFase.name.toLowerCase();
+  const match = task.title.match(/^\[\s*(Base|Fase\s+[A-Z0-9-]+|Sprint\s+[0-9]+)\s*\]/i);
+  if (match) return match[1]!.toLowerCase().replace(/\s+/g, "-");
+  return "sin-fase";
+}
+
+function etiquetaBonitaFase(clave: string): string {
+  if (clave === "sin-fase") return "Sin fase";
+  if (clave === "base") return "Base";
+  return clave
+    .split("-")
+    .map((p, idx) => (idx === 0 ? p.charAt(0).toUpperCase() + p.slice(1) : p.toUpperCase()))
+    .join(" ");
+}
+
 /**
  * Tablero de tareas del workspace.
  *
@@ -177,6 +198,7 @@ export function TaskBoard({
    * se vea con claridad qué filtro hay activo desde fuera, se olvida al salir.
    */
   const [categorias, setCategorias] = useState<string[]>([]);
+  const [fasesAbiertasHecho, setFasesAbiertasHecho] = useState<Record<string, boolean>>({});
 
   /**
    * El tablero se repinta cuando lo cambia otra persona —o un agente por MCP—
@@ -713,248 +735,281 @@ export function TaskBoard({
                     </li>
                   )}
 
-                  {column.tasks.map((task, posicion) => {
-                    const viajando = enElAire === task.id;
-                    // Soltar sobre la columna (y no sobre una tarjeta) mete la
-                    // tarea al principio: la marca va encima de la primera.
-                    const marcaArriba = sobrevolada && huecoTras === null && posicion === 0;
-                    const marcaAbajo = sobrevolada && huecoTras === task.id && !viajando;
-                    const prioridad = tonoDePrioridad(task.prioridad);
-                    const areaDe = task.categoryId
-                      ? areas.find((a) => a.id === task.categoryId)
-                      : undefined;
+                  {(() => {
+                    const renderizarTarjeta = (task: Task, posicion: number, ocultarFaseClave?: string) => {
+                      const viajando = enElAire === task.id;
+                      const marcaArriba = sobrevolada && huecoTras === null && posicion === 0;
+                      const marcaAbajo = sobrevolada && huecoTras === task.id && !viajando;
+                      const prioridad = tonoDePrioridad(task.prioridad);
+                      const areaDe = task.categoryId
+                        ? areas.find((a) => a.id === task.categoryId)
+                        : undefined;
+                      const repoNorm = (task.repoSlug || "").toLowerCase();
+                      const tagsVisibles = task.tags.filter((tg) => {
+                        const n = tg.name.toLowerCase();
+                        if (repoNorm && n === repoNorm) return false;
+                        if (ocultarFaseClave && n === ocultarFaseClave) return false;
+                        return true;
+                      });
+
+                      return (
+                        <li
+                          key={task.id}
+                          draggable
+                          onDragStart={() => {
+                            dragging.current = { taskId: task.id, fromColumn: column.id };
+                            requestAnimationFrame(() => setEnElAire(task.id));
+                          }}
+                          onDragEnd={() => {
+                            setEnElAire(null);
+                            setHuecoTras(null);
+                          }}
+                          onDrop={(event) => {
+                            event.preventDefault();
+                            event.stopPropagation();
+                            void drop(column.id, task.id);
+                          }}
+                          onDragOver={(event) => {
+                            event.preventDefault();
+                            event.stopPropagation();
+                            setDropTarget(column.id);
+                            setHuecoTras(task.id);
+                          }}
+                          className="devup-entrada relative"
+                        >
+                          {marcaArriba && <Hueco lado="arriba" />}
+
+                          <button
+                            type="button"
+                            onClick={() => setOpen(task)}
+                            data-tarea={task.id}
+                            onKeyDown={(evento) => moverConTeclado(evento, task.id, column.id)}
+                            title="Abrir para editar · arrastrar, o Ctrl con las flechas, para moverla"
+                            className={`capa block w-full cursor-grab rounded-xl p-2.5 text-left
+                              transition-[transform,opacity,filter] duration-[var(--dur-hover)] ease-[var(--ease-out)]
+                              hover:brightness-125 active:cursor-grabbing motion-reduce:transition-none
+                              ${viajando ? "panel-vivo scale-[1.03] opacity-45" : ""}`}
+                          >
+                            <span
+                              className={`block text-[13px] font-medium leading-snug ${
+                                column.isTerminal ? "text-muted line-through" : "text-ink"
+                              }`}
+                            >
+                              {task.title}
+                            </span>
+
+                            {(task.tipo || prioridad || areaDe) && (
+                              <span className="mt-1.5 flex flex-wrap items-center gap-1">
+                                {prioridad && (
+                                  <span
+                                    className={`inline-flex items-center rounded-full border px-1.5 py-0.5
+                                      font-display text-[9px] font-semibold uppercase tracking-wider ${prioridad.clase}`}
+                                  >
+                                    {prioridad.texto}
+                                  </span>
+                                )}
+                                {task.tipo && (
+                                  <span
+                                    title={TIPO_EN_PALABRAS[task.tipo]}
+                                    className="inline-flex items-center gap-1 text-[10px] text-faint"
+                                  >
+                                    <IconoDeTipo tipo={task.tipo} size={10} />
+                                    {TIPO_EN_PALABRAS[task.tipo]}
+                                  </span>
+                                )}
+                                {areaDe && (
+                                  <span className="inline-flex items-center gap-1 text-[10px] text-muted">
+                                    <span className="size-1.5 rounded-full bg-line-strong" />
+                                    {areaDe.name}
+                                  </span>
+                                )}
+                              </span>
+                            )}
+
+                            {(tagsVisibles.length > 0 ||
+                              task.adjuntos > 0 ||
+                              task.ramas.length > 0 ||
+                              task.evidencias > 0 ||
+                              Boolean(task.repoSlug) ||
+                              (Array.isArray(task.checklist) && task.checklist.length > 0)) && (
+                              <span className="mt-2 flex flex-wrap items-center gap-1">
+                                {task.repoSlug && (
+                                  <span
+                                    title={`Repositorio: ${task.repoSlug}`}
+                                    className="inline-flex items-center gap-1 rounded-full border border-accent/35 bg-accent-soft/45 px-1.5 py-0.5 font-mono text-[10px] text-accent"
+                                  >
+                                    <GitBranch size={9} className="shrink-0" />
+                                    {task.repoSlug}
+                                  </span>
+                                )}
+                                {Array.isArray(task.checklist) && task.checklist.length > 0 && (
+                                  <span
+                                    title="Avance de subtareas"
+                                    className="inline-flex items-center gap-1 rounded-full border border-live/35 bg-live/10 px-1.5 py-0.5 font-mono text-[10px] text-live"
+                                  >
+                                    <CheckSquare size={9} className="shrink-0" />
+                                    {task.checklist.filter((c) => c.hecha).length}/{task.checklist.length}
+                                  </span>
+                                )}
+                                {tagsVisibles.map((tag) => (
+                                  <TagBadge key={tag.id} tag={tag} />
+                                ))}
+                                {task.adjuntos > 0 && (
+                                  <span
+                                    title={`${task.adjuntos} ${task.adjuntos === 1 ? "adjunto" : "adjuntos"}`}
+                                    className="inline-flex items-center gap-1 text-[10px] text-faint"
+                                  >
+                                    <Paperclip size={10} className="shrink-0" />
+                                    <span className="font-mono tabular-nums">{task.adjuntos}</span>
+                                  </span>
+                                )}
+                                {task.ramas[0] && (
+                                  <span
+                                    title={task.ramas.map((r) => r.nombre).join("\n")}
+                                    className="inline-flex min-w-0 items-center gap-1 text-[10px] text-faint"
+                                  >
+                                    <GitBranch size={10} className="shrink-0" />
+                                    <span className="max-w-[9rem] truncate font-mono">
+                                      {task.ramas[0].nombre}
+                                    </span>
+                                    {task.ramas.length > 1 && <span>+{task.ramas.length - 1}</span>}
+                                  </span>
+                                )}
+                                {task.evidencias > 0 && (
+                                  <span
+                                    title={`${task.evidencias} ${task.evidencias === 1 ? "prueba" : "pruebas"} de que se hizo`}
+                                    className="inline-flex items-center gap-1 text-[10px] text-live"
+                                  >
+                                    <ShieldCheck size={10} className="shrink-0" />
+                                    <span className="font-mono tabular-nums">{task.evidencias}</span>
+                                  </span>
+                                )}
+                              </span>
+                            )}
+
+                            <span className="mt-2.5 flex items-center gap-2">
+                              {task.assigneeName ? (
+                                <span className="flex min-w-0 items-center gap-1.5">
+                                  <Avatar
+                                    userId={task.assigneeId}
+                                    nombre={task.assigneeName}
+                                    tamano={20}
+                                  />
+                                  <span className="truncate text-[11px] text-muted">
+                                    {task.assigneeName}
+                                  </span>
+                                </span>
+                              ) : (
+                                <span className="flex min-w-0 items-center gap-1.5 text-faint">
+                                  <span className="grid size-5 shrink-0 place-items-center rounded-full border border-dashed border-line-strong">
+                                    <UserPlus size={10} />
+                                  </span>
+                                  <span className="truncate text-[11px]">Sin responsable</span>
+                                </span>
+                              )}
+                              {task.dueDate && (
+                                <span
+                                  className={`ml-auto flex shrink-0 items-center gap-1 rounded-lg border px-1.5 py-0.5 font-mono text-[10px] tabular-nums
+                                    ${tonoVencimiento(task.dueDate, hoy)}`}
+                                >
+                                  <CalendarClock size={10} />
+                                  {fechaCorta(task.dueDate, anioActual)}
+                                </span>
+                              )}
+                            </span>
+                          </button>
+
+                          {marcaAbajo && <Hueco lado="abajo" />}
+                        </li>
+                      );
+                    };
+
+                    // En columnas terminales con muchas tareas («Hecho»), agrupar
+                    // por fase en acordeones colapsables para evitar listas infinitas.
+                    const agruparHechas = column.isTerminal && column.tasks.length > 6;
+                    if (!agruparHechas) {
+                      return column.tasks.map((task, posicion) => renderizarTarjeta(task, posicion));
+                    }
+
+                    const mapa = new Map<string, Task[]>();
+                    for (const t of column.tasks) {
+                      const clave = detectarFaseDeTarea(t);
+                      const arr = mapa.get(clave) ?? [];
+                      arr.push(t);
+                      mapa.set(clave, arr);
+                    }
+                    // Orden descendente (Fase G arriba, Base abajo) para ver lo más reciente primero.
+                    const grupos = [...mapa.entries()].sort(([a], [b]) => {
+                      if (a === "sin-fase") return 1;
+                      if (b === "sin-fase") return -1;
+                      if (a === "base") return 1;
+                      if (b === "base") return -1;
+                      return b.localeCompare(a, "es");
+                    });
+
+                    const hayAlgunaAbierta = grupos.some(([clave]) =>
+                      fasesAbiertasHecho[`${column.id}:${clave}`] ?? Boolean(faseFiltro),
+                    );
 
                     return (
-                      <li
-                        key={task.id}
-                        draggable
-                        onDragStart={() => {
-                          dragging.current = { taskId: task.id, fromColumn: column.id };
-                          // El navegador saca la foto del fantasma en cuanto
-                          // termina este manejador. Si la tarjeta ya estuviera
-                          // atenuada, el fantasma saldría atenuado también:
-                          // se espera al siguiente fotograma.
-                          requestAnimationFrame(() => setEnElAire(task.id));
-                        }}
-                        onDragEnd={() => {
-                          setEnElAire(null);
-                          setHuecoTras(null);
-                        }}
-                        onDrop={(event) => {
-                          // Soltar sobre una tarjeta la coloca justo debajo de ella;
-                          // sin esto solo se podría añadir al principio de la columna.
-                          event.preventDefault();
-                          event.stopPropagation();
-                          void drop(column.id, task.id);
-                        }}
-                        onDragOver={(event) => {
-                          event.preventDefault();
-                          // Se corta la propagación para que el manejador de la
-                          // columna no borre el hueco justo después; a cambio,
-                          // el destino se marca aquí mismo.
-                          event.stopPropagation();
-                          setDropTarget(column.id);
-                          setHuecoTras(task.id);
-                        }}
-                        className="devup-entrada relative"
-                      >
-                        {marcaArriba && <Hueco lado="arriba" />}
-
-                        <button
-                          type="button"
-                          onClick={() => setOpen(task)}
-                          // Para devolverle el foco después de moverla: al
-                          // repintarse, este botón es otro nodo.
-                          data-tarea={task.id}
-                          onKeyDown={(evento) => moverConTeclado(evento, task.id, column.id)}
-                          // Las dos cosas que se pueden hacer con una tarjeta
-                          // solo se descubrían probando: el cursor `grab` pide
-                          // arrastrar pero no dice a dónde, y que abra un
-                          // diálogo con responsable y fecha no lo anuncia nada.
-                          // Las teclas se dicen aquí porque un atajo que no se
-                          // anuncia en ninguna parte no existe: quien no lo
-                          // sabe sigue creyendo que hace falta el ratón.
-                          title="Abrir para editar · arrastrar, o Ctrl con las flechas, para moverla"
-                          // Sin `presionable`: su hundido del 3 % se dispara
-                          // mientras se arrastra (el botón sigue :active) y
-                          // pelearía con el levantado, que es la señal que
-                          // importa aquí.
-                          // `capa` y no `panel`: esta tarjeta va DENTRO de la
-                          // columna, que ya es `capa-flotante` — lleva la
-                          // sombra que la levanta sobre la atmósfera. Repetirla
-                          // aquí apilaría dos sombras iguales sin necesidad;
-                          // `.capa` es justo el material pensado para ir
-                          // anidado dentro de otro cristal (ver su comentario
-                          // en globals.css), y de paso es el mismo que ya usa
-                          // el propio menú lateral para sus entradas (Armazon).
-                          className={`capa block w-full cursor-grab rounded-xl p-2.5 text-left
-                            transition-[transform,opacity,filter] duration-[var(--dur-hover)] ease-[var(--ease-out)]
-                            hover:brightness-125 active:cursor-grabbing motion-reduce:transition-none
-                            ${viajando ? "panel-vivo scale-[1.03] opacity-45" : ""}`}
-                        >
-                          {/* Terminada se ve terminada. Tachado y apagada, no
-                              escondida: sigue estando en su columna porque el
-                              tablero cuenta una historia, y borrarla de la
-                              vista haría que «¿esto se hizo?» dejara de tener
-                              respuesta. */}
-                          <span
-                            className={`block text-[13px] font-medium leading-snug ${
-                              column.isTerminal ? "text-muted line-through" : "text-ink"
-                            }`}
+                      <>
+                        <li className="flex items-center justify-between px-1 pb-0.5 text-[10px] text-faint">
+                          <span>Agrupado en {grupos.length} fases</span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const next: Record<string, boolean> = { ...fasesAbiertasHecho };
+                              for (const [clave] of grupos) {
+                                next[`${column.id}:${clave}`] = !hayAlgunaAbierta;
+                              }
+                              setFasesAbiertasHecho(next);
+                            }}
+                            className="cursor-pointer font-mono text-accent hover:underline"
                           >
-                            {task.title}
-                          </span>
-
-                          {/* La segunda línea de la tarjeta: qué clase de
-                              trabajo es, cuánto corre y de qué área. Solo se
-                              dibuja lo que tiene algo que decir — una tarjeta
-                              sin tipo, normal y sin área no gasta ni un píxel
-                              en decir tres veces «nada». */}
-                          {(task.tipo || prioridad || areaDe) && (
-                            <span className="mt-1.5 flex flex-wrap items-center gap-1">
-                              {prioridad && (
-                                <span
-                                  className={`inline-flex items-center rounded-full border px-1.5 py-0.5
-                                    font-display text-[9px] font-semibold uppercase tracking-wider ${prioridad.clase}`}
-                                >
-                                  {prioridad.texto}
-                                </span>
-                              )}
-                              {task.tipo && (
-                                <span
-                                  title={TIPO_EN_PALABRAS[task.tipo]}
-                                  className="inline-flex items-center gap-1 text-[10px] text-faint"
-                                >
-                                  <IconoDeTipo tipo={task.tipo} size={10} />
-                                  {TIPO_EN_PALABRAS[task.tipo]}
-                                </span>
-                              )}
-                              {areaDe && (
-                                // El punto, gris: iba en acento y aparece en
-                                // cada tarjeta que tenga área, que en un
-                                // tablero usado son todas. Ver globals.css.
-                                <span className="inline-flex items-center gap-1 text-[10px] text-muted">
-                                  <span className="size-1.5 rounded-full bg-line-strong" />
-                                  {areaDe.name}
-                                </span>
-                              )}
-                            </span>
-                          )}
-
-                          {(task.tags.length > 0 ||
-                            task.adjuntos > 0 ||
-                            task.ramas.length > 0 ||
-                            task.evidencias > 0 ||
-                            Boolean(task.repoSlug) ||
-                            (Array.isArray(task.checklist) && task.checklist.length > 0)) && (
-                            <span className="mt-2 flex flex-wrap items-center gap-1">
-                              {task.repoSlug && (
-                                <span
-                                  title={`Repositorio: ${task.repoSlug}`}
-                                  className="inline-flex items-center gap-1 rounded-full border border-accent/35 bg-accent-soft/45 px-1.5 py-0.5 font-mono text-[10px] text-accent"
-                                >
-                                  <GitBranch size={9} className="shrink-0" />
-                                  {task.repoSlug}
-                                </span>
-                              )}
-                              {Array.isArray(task.checklist) && task.checklist.length > 0 && (
-                                <span
-                                  title="Avance de subtareas"
-                                  className="inline-flex items-center gap-1 rounded-full border border-live/35 bg-live/10 px-1.5 py-0.5 font-mono text-[10px] text-live"
-                                >
-                                  <CheckSquare size={9} className="shrink-0" />
-                                  {task.checklist.filter((c) => c.hecha).length}/{task.checklist.length}
-                                </span>
-                              )}
-                              {task.tags.map((tag) => (
-                                <TagBadge key={tag.id} tag={tag} />
-                              ))}
-                              {/* Que la tarjeta diga que hay imágenes sin
-                                  tener que abrirla: si no se ve desde fuera,
-                                  nadie sabe que están. */}
-                              {task.adjuntos > 0 && (
-                                <span
-                                  title={`${task.adjuntos} ${task.adjuntos === 1 ? "adjunto" : "adjuntos"}`}
-                                  className="inline-flex items-center gap-1 text-[10px] text-faint"
-                                >
-                                  <Paperclip size={10} className="shrink-0" />
-                                  <span className="font-mono tabular-nums">{task.adjuntos}</span>
-                                </span>
-                              )}
-                              {/* La rama con nombre y no solo contada: «¿quién
-                                  está tocando pagos?» se contesta desde el
-                                  tablero o no se contesta. Si hay varias, la
-                                  primera y cuántas más. */}
-                              {task.ramas[0] && (
-                                <span
-                                  title={task.ramas.map((r) => r.nombre).join("\n")}
-                                  className="inline-flex min-w-0 items-center gap-1 text-[10px] text-faint"
-                                >
-                                  <GitBranch size={10} className="shrink-0" />
-                                  <span className="max-w-[9rem] truncate font-mono">
-                                    {task.ramas[0].nombre}
-                                  </span>
-                                  {task.ramas.length > 1 && <span>+{task.ramas.length - 1}</span>}
-                                </span>
-                              )}
-                              {task.evidencias > 0 && (
-                                <span
-                                  title={`${task.evidencias} ${task.evidencias === 1 ? "prueba" : "pruebas"} de que se hizo`}
-                                  className="inline-flex items-center gap-1 text-[10px] text-live"
-                                >
-                                  <ShieldCheck size={10} className="shrink-0" />
-                                  <span className="font-mono tabular-nums">{task.evidencias}</span>
-                                </span>
-                              )}
-                            </span>
-                          )}
-
-                          {/* Este bloque ya no se condiciona a que haya
-                              responsable o fecha: una tarjeta sin responsable
-                              no dibujaba nada, y por eso nadie descubría que
-                              asignar existe. El uso real dio la función por
-                              ausente estando construida desde hace meses. */}
-                          <span className="mt-2.5 flex items-center gap-2">
-                            {task.assigneeName ? (
-                              <span className="flex min-w-0 items-center gap-1.5">
-                                <Avatar
-                                  userId={task.assigneeId}
-                                  nombre={task.assigneeName}
-                                  tamano={20}
-                                />
-                                <span className="truncate text-[11px] text-muted">
-                                  {task.assigneeName}
-                                </span>
-                              </span>
-                            ) : (
-                              // Hueco discreto, no una llamada a la acción: la
-                              // mayoría de las tarjetas de un tablero vivo no
-                              // tienen responsable, y gritarlo en todas sería
-                              // peor que callarlo. El borde discontinuo es el
-                              // idioma de «esto se rellena».
-                              <span className="flex min-w-0 items-center gap-1.5 text-faint">
-                                <span className="grid size-5 shrink-0 place-items-center rounded-full border border-dashed border-line-strong">
-                                  <UserPlus size={10} />
-                                </span>
-                                <span className="truncate text-[11px]">Sin responsable</span>
-                              </span>
-                            )}
-                            {task.dueDate && (
-                              <span
-                                className={`ml-auto flex shrink-0 items-center gap-1 rounded-lg border px-1.5 py-0.5 font-mono text-[10px] tabular-nums
-                                  ${tonoVencimiento(task.dueDate, hoy)}`}
+                            {hayAlgunaAbierta ? "Contraer todo" : "Expandir todo"}
+                          </button>
+                        </li>
+                        {grupos.map(([clave, tareasGrupo]) => {
+                          const keyEstado = `${column.id}:${clave}`;
+                          const abierta = fasesAbiertasHecho[keyEstado] ?? Boolean(faseFiltro);
+                          return (
+                            <li key={keyEstado} className="rounded-xl border border-line/80 bg-canvas/45">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setFasesAbiertasHecho((prev) => ({
+                                    ...prev,
+                                    [keyEstado]: !abierta,
+                                  }))
+                                }
+                                aria-expanded={abierta}
+                                className="flex w-full items-center gap-2 px-2.5 py-2 text-left transition hover:bg-raised/40"
                               >
-                                <CalendarClock size={10} />
-                                {fechaCorta(task.dueDate, anioActual)}
-                              </span>
-                            )}
-                          </span>
-                        </button>
-
-                        {marcaAbajo && <Hueco lado="abajo" />}
-                      </li>
+                                <ChevronDown
+                                  size={12}
+                                  className={`shrink-0 text-faint transition-transform ${
+                                    abierta ? "rotate-0" : "-rotate-90"
+                                  }`}
+                                />
+                                <CircleCheck size={12} className="shrink-0 text-live" />
+                                <span className="min-w-0 flex-1 truncate text-xs font-medium text-ink">
+                                  {etiquetaBonitaFase(clave)}
+                                </span>
+                                <span className="shrink-0 rounded-md border border-line bg-raised/70 px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-muted">
+                                  {tareasGrupo.length}
+                                </span>
+                              </button>
+                              {abierta && (
+                                <ul className="space-y-2 border-t border-line/60 p-2">
+                                  {tareasGrupo.map((task, idx) => renderizarTarjeta(task, idx, clave))}
+                                </ul>
+                              )}
+                            </li>
+                          );
+                        })}
+                      </>
                     );
-                  })}
+                  })()}
                 </ul>
 
                 <div className="relative shrink-0 border-t border-line/70 p-2">
@@ -1715,15 +1770,27 @@ function BarraCategorias({
   const [guardando, setGuardando] = useState(false);
 
   // Pendientes por categoría, contra las columnas que no terminan nada.
+  // También recogemos los `repoSlug` presentes para no duplicar en esta barra
+  // las etiquetas de fase (ya están arriba en «Avance del plan») ni de repo.
   const pendientes = new Map<string, number>();
+  const reposEnTablero = new Set<string>();
   for (const columna of columnas) {
-    if (columna.isTerminal) continue;
     for (const tarea of columna.tasks) {
+      if (tarea.repoSlug) reposEnTablero.add(tarea.repoSlug.toLowerCase());
+      if (columna.isTerminal) continue;
       for (const tag of tarea.tags) {
         pendientes.set(tag.id, (pendientes.get(tag.id) ?? 0) + 1);
       }
     }
   }
+
+  const tagsFiltrados = tags.filter((t) => {
+    const n = t.name.trim().toLowerCase();
+    if (elegidas.includes(t.id)) return true;
+    if (esTagDeFase(n)) return false;
+    if (reposEnTablero.has(n)) return false;
+    return true;
+  });
 
   const alternar = (id: string) =>
     onElegir(elegidas.includes(id) ? elegidas.filter((x) => x !== id) : [...elegidas, id]);
@@ -1761,7 +1828,7 @@ function BarraCategorias({
         Todas
       </button>
 
-      {tags.map((tag) => {
+      {tagsFiltrados.map((tag) => {
         const activa = elegidas.includes(tag.id);
         const cuantas = pendientes.get(tag.id) ?? 0;
         return (

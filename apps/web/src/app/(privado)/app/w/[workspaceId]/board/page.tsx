@@ -2,11 +2,14 @@
 
 import {
   CalendarRange,
+  CheckCircle2,
   CheckSquare,
+  ChevronDown,
   Download,
   GitBranch,
   KanbanSquare,
   Loader2,
+  Table2,
   Upload,
   X,
 } from "lucide-react";
@@ -40,10 +43,28 @@ const PRIORIDAD_META: Record<number, { label: string; clase: string }> = {
   3: { label: "Urgente", clase: "border-danger/45 bg-danger/15 text-danger" },
 };
 
+function detectarFaseTarea(t: Task): string {
+  const tagFase = t.tags.find((g) => /^(fase[-_\s]|base$|sprint[-_\s])/i.test(g.name.trim()));
+  if (tagFase) return tagFase.name.toLowerCase();
+  const match = t.title.match(/^\[\s*(Base|Fase\s+[A-Z0-9-]+|Sprint\s+[0-9]+)\s*\]/i);
+  if (match) return match[1]!.toLowerCase().replace(/\s+/g, "-");
+  return "sin-fase";
+}
+
+function nombreFaseBonito(clave: string): string {
+  if (clave === "sin-fase") return "Sin fase";
+  if (clave === "base") return "Base";
+  return clave
+    .split("-")
+    .map((p, i) => (i === 0 ? p.charAt(0).toUpperCase() + p.slice(1) : p.toUpperCase()))
+    .join(" ");
+}
+
 export default function BoardPage() {
   const { workspaceId } = useParams<{ workspaceId: string }>();
   const [workspace, setWorkspace] = useState<Workspace | null>(null);
-  const [vista, setVista] = useState<"kanban" | "gantt">("kanban");
+  const [vista, setVista] = useState<"kanban" | "tabla" | "gantt">("kanban");
+  const [fasesExpandidas, setFasesExpandidas] = useState<Record<string, boolean>>({});
   const [repoFiltro, setRepoFiltro] = useState<string>("");
   const [faseFiltro, setFaseFiltro] = useState<string>("");
   const [repoSyncSlug, setRepoSyncSlug] = useState<string>("");
@@ -95,6 +116,49 @@ export default function BoardPage() {
     }
     return [...set].sort();
   }, [resumen.datos, tablero.datos]);
+
+  // Agrupación por fase para la vista Resumen Tabular y Cronograma colapsable
+  const gruposPorFase = useMemo(() => {
+    const mapa = new Map<string, Array<Task & { columnaNombre: string; esTerminal: boolean }>>();
+    for (const t of tareasPlanas) {
+      const clave = detectarFaseTarea(t);
+      const arr = mapa.get(clave) ?? [];
+      arr.push(t);
+      mapa.set(clave, arr);
+    }
+    return [...mapa.entries()]
+      .map(([clave, tareas]) => {
+        const ordenadas = [...tareas].sort((a, b) => Number(a.esTerminal) - Number(b.esTerminal));
+        const hechas = ordenadas.filter((t) => t.esTerminal).length;
+        const pendientes = ordenadas.length - hechas;
+        const repos = [...new Set(ordenadas.map((t) => t.repoSlug).filter(Boolean) as string[])].sort();
+        const fechas = ordenadas
+          .map((t) => (t.dueDate ? String(t.dueDate).slice(0, 10) : ""))
+          .filter(Boolean)
+          .sort();
+        return {
+          clave,
+          label: nombreFaseBonito(clave),
+          tareas: ordenadas,
+          total: ordenadas.length,
+          hechas,
+          pendientes,
+          porcentaje: ordenadas.length > 0 ? Math.round((hechas / ordenadas.length) * 100) : 0,
+          repos,
+          fechaMin: fechas[0] ?? null,
+          fechaMax: fechas[fechas.length - 1] ?? null,
+        };
+      })
+      .sort((a, b) => {
+        // Primero las fases con trabajo pendiente; luego en orden descendente de fase.
+        if ((a.pendientes > 0) !== (b.pendientes > 0)) return a.pendientes > 0 ? -1 : 1;
+        if (a.clave === "sin-fase") return 1;
+        if (b.clave === "sin-fase") return -1;
+        if (a.clave === "base") return 1;
+        if (b.clave === "base") return -1;
+        return b.clave.localeCompare(a.clave, "es");
+      });
+  }, [tareasPlanas]);
 
   // Rango temporal para el Cronograma / Gantt
   const ventanaGantt = useMemo(() => {
@@ -204,6 +268,15 @@ export default function BoardPage() {
               }`}
             >
               <KanbanSquare size={13} /> Kanban
+            </button>
+            <button
+              type="button"
+              onClick={() => setVista("tabla")}
+              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 cursor-pointer transition ${
+                vista === "tabla" ? "bg-accent text-white font-semibold" : "text-muted hover:text-ink"
+              }`}
+            >
+              <Table2 size={13} /> Por fases
             </button>
             <button
               type="button"
@@ -371,93 +444,315 @@ export default function BoardPage() {
           repoFiltro={repoFiltro}
           faseFiltro={faseFiltro}
         />
+      ) : vista === "tabla" ? (
+        <Tarjeta className="p-4 grid gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2.5">
+            <div>
+              <h2 className="text-sm font-semibold">Resumen en tabla por fases</h2>
+              <p className="text-xs text-faint">
+                Las fases con pendientes se muestran abiertas; las completadas quedan plegadas para mantener la vista ordenada.
+              </p>
+            </div>
+            <div className="flex items-center gap-2 text-xs">
+              <button
+                type="button"
+                onClick={() => {
+                  const todasAbiertas = gruposPorFase.every(
+                    (g) => fasesExpandidas[g.clave] ?? g.pendientes > 0,
+                  );
+                  const next: Record<string, boolean> = {};
+                  for (const g of gruposPorFase) next[g.clave] = !todasAbiertas;
+                  setFasesExpandidas(next);
+                }}
+                className="cursor-pointer rounded-lg border border-line bg-raised/60 px-2.5 py-1 font-mono text-[11px] text-muted hover:border-accent/50 hover:text-ink"
+              >
+                {gruposPorFase.every((g) => fasesExpandidas[g.clave] ?? g.pendientes > 0)
+                  ? "Contraer todas"
+                  : "Expandir todas"}
+              </button>
+            </div>
+          </div>
+
+          {gruposPorFase.length === 0 ? (
+            <p className="py-8 text-center text-xs text-faint">
+              No hay tareas para resumir con los filtros actuales.
+            </p>
+          ) : (
+            <div className="space-y-2">
+              {gruposPorFase.map((grupo) => {
+                const abierta = fasesExpandidas[grupo.clave] ?? (grupo.pendientes > 0 || Boolean(faseFiltro));
+                const completa = grupo.pendientes === 0;
+                return (
+                  <div
+                    key={grupo.clave}
+                    className="overflow-hidden rounded-xl border border-line bg-raised/40"
+                  >
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setFasesExpandidas((prev) => ({ ...prev, [grupo.clave]: !abierta }))
+                      }
+                      aria-expanded={abierta}
+                      className="grid w-full items-center gap-3 px-3.5 py-2.5 text-left transition hover:bg-raised/70 md:grid-cols-[minmax(0,1.2fr)_180px_minmax(0,1fr)_140px]"
+                    >
+                      <div className="flex min-w-0 items-center gap-2">
+                        <ChevronDown
+                          size={14}
+                          className={`shrink-0 text-faint transition-transform ${abierta ? "rotate-0" : "-rotate-90"}`}
+                        />
+                        <span className="truncate text-xs font-semibold text-ink">{grupo.label}</span>
+                        {completa ? (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-live/35 bg-live/10 px-2 py-0.5 font-mono text-[10px] text-live">
+                            <CheckCircle2 size={10} /> Completa
+                          </span>
+                        ) : (
+                          <span className="rounded-full border border-accent/40 bg-accent-soft/45 px-2 py-0.5 font-mono text-[10px] text-accent">
+                            {grupo.pendientes} pendiente{grupo.pendientes === 1 ? "" : "s"}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-canvas">
+                          <div
+                            className={`h-full rounded-full ${completa ? "bg-live" : "bg-accent"}`}
+                            style={{ width: `${grupo.porcentaje}%` }}
+                          />
+                        </div>
+                        <span className="shrink-0 font-mono text-[11px] tabular-nums text-muted">
+                          {grupo.hechas}/{grupo.total}
+                        </span>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-1">
+                        {grupo.repos.map((r) => (
+                          <span
+                            key={r}
+                            className="inline-flex items-center gap-1 rounded-md border border-line bg-canvas/70 px-1.5 py-0.5 font-mono text-[10px] text-muted"
+                          >
+                            <GitBranch size={9} className="text-accent" /> {r}
+                          </span>
+                        ))}
+                      </div>
+
+                      <div className="text-right font-mono text-[10px] tabular-nums text-faint">
+                        {grupo.fechaMin && grupo.fechaMax
+                          ? grupo.fechaMin === grupo.fechaMax
+                            ? grupo.fechaMin.slice(5)
+                            : `${grupo.fechaMin.slice(5)} → ${grupo.fechaMax.slice(5)}`
+                          : "Sin fechas"}
+                      </div>
+                    </button>
+
+                    {abierta && (
+                      <div className="divide-y divide-line/60 border-t border-line bg-canvas/35">
+                        {grupo.tareas.map((t) => {
+                          const prio = PRIORIDAD_META[t.prioridad ?? 1] ?? PRIORIDAD_META[1]!;
+                          const checklist = Array.isArray(t.checklist) ? t.checklist : [];
+                          const subHechas = checklist.filter((c) => c.hecha).length;
+                          const fechaIso = t.dueDate ? String(t.dueDate).slice(0, 10) : "";
+                          return (
+                            <div
+                              key={t.id}
+                              className="grid items-center gap-2 px-4 py-2 text-xs md:grid-cols-[minmax(0,1.6fr)_110px_130px_130px]"
+                            >
+                              <div className="min-w-0">
+                                <span
+                                  className={`block truncate ${
+                                    t.esTerminal ? "text-faint line-through" : "font-medium text-ink"
+                                  }`}
+                                >
+                                  {t.title}
+                                </span>
+                                {checklist.length > 0 && (
+                                  <span className="mt-0.5 inline-flex items-center gap-1 font-mono text-[10px] text-live">
+                                    <CheckSquare size={10} /> {subHechas}/{checklist.length} subtareas
+                                  </span>
+                                )}
+                              </div>
+                              <div className="flex items-center gap-1 font-mono text-[10px]">
+                                <span className="rounded border border-line bg-raised px-1.5 py-0.5 text-muted">
+                                  {t.columnaNombre}
+                                </span>
+                                <span className={`rounded border px-1.5 py-0.5 ${prio.clase}`}>
+                                  {prio.label}
+                                </span>
+                              </div>
+                              <div className="truncate font-mono text-[10px] text-accent">
+                                {t.repoSlug ? (
+                                  <span className="inline-flex items-center gap-1">
+                                    <GitBranch size={10} /> {t.repoSlug}
+                                  </span>
+                                ) : (
+                                  <span className="text-faint">—</span>
+                                )}
+                              </div>
+                              <input
+                                type="date"
+                                value={fechaIso}
+                                disabled={guardandoFechaId === t.id}
+                                onChange={(e) => void actualizarFechaTarea(t.id, e.target.value || null)}
+                                className="rounded-lg border border-line bg-canvas px-2 py-1 font-mono text-[11px] text-ink focus:border-accent focus:outline-none"
+                              />
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </Tarjeta>
       ) : (
         <Tarjeta className="p-4 grid gap-3">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2.5">
             <div>
-              <h2 className="text-sm font-semibold">Cronograma / Gantt por fecha objetivo</h2>
+              <h2 className="text-sm font-semibold">Cronograma / Gantt agrupado por fase</h2>
               <p className="text-xs text-faint">
                 Asigna fechas directamente aquí o usando <code className="font-mono">@YYYY-MM-DD</code> en <code className="font-mono">PLAN.md</code>.
               </p>
             </div>
-            <span className="font-mono text-[11px] text-muted">
-              {new Date(ventanaGantt.min).toISOString().slice(0, 10)} →{" "}
-              {new Date(ventanaGantt.max).toISOString().slice(0, 10)}
-            </span>
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  const todasAbiertas = gruposPorFase.every(
+                    (g) => fasesExpandidas[g.clave] ?? g.pendientes > 0,
+                  );
+                  const next: Record<string, boolean> = {};
+                  for (const g of gruposPorFase) next[g.clave] = !todasAbiertas;
+                  setFasesExpandidas(next);
+                }}
+                className="cursor-pointer rounded-lg border border-line bg-raised/60 px-2.5 py-1 font-mono text-[11px] text-muted hover:border-accent/50 hover:text-ink"
+              >
+                {gruposPorFase.every((g) => fasesExpandidas[g.clave] ?? g.pendientes > 0)
+                  ? "Contraer completadas"
+                  : "Expandir todas"}
+              </button>
+              <span className="font-mono text-[11px] text-muted">
+                {new Date(ventanaGantt.min).toISOString().slice(0, 10)} →{" "}
+                {new Date(ventanaGantt.max).toISOString().slice(0, 10)}
+              </span>
+            </div>
           </div>
 
-          {tareasPlanas.length === 0 ? (
+          {gruposPorFase.length === 0 ? (
             <p className="py-8 text-center text-xs text-faint">
               No hay tareas para mostrar en el cronograma. Sincroniza un PLAN.md o crea tareas en Kanban.
             </p>
           ) : (
-            <div className="grid gap-2">
-              {tareasPlanas.map((t) => {
-                const prio = PRIORIDAD_META[t.prioridad ?? 1] ?? PRIORIDAD_META[1]!;
-                const checklist = Array.isArray(t.checklist) ? t.checklist : [];
-                const subHechas = checklist.filter((c) => c.hecha).length;
-                const fechaIso = t.dueDate ? String(t.dueDate).slice(0, 10) : "";
-                const ts = fechaIso ? new Date(`${fechaIso}T00:00:00Z`).getTime() : null;
-                const offsetPct =
-                  ts !== null
-                    ? Math.max(0, Math.min(88, Math.round(((ts - ventanaGantt.min) / ventanaGantt.span) * 88)))
-                    : null;
-
+            <div className="space-y-2.5">
+              {gruposPorFase.map((grupo) => {
+                const abierta = fasesExpandidas[grupo.clave] ?? (grupo.pendientes > 0 || Boolean(faseFiltro));
+                const completa = grupo.pendientes === 0;
                 return (
                   <div
-                    key={t.id}
-                    className="grid items-center gap-3 rounded-xl border border-line bg-raised/50 px-3 py-2.5 md:grid-cols-[minmax(0,1.4fr)_140px_minmax(0,1.2fr)]"
+                    key={grupo.clave}
+                    className="overflow-hidden rounded-xl border border-line bg-raised/35"
                   >
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <span
-                          className={`text-xs font-medium ${t.esTerminal ? "line-through text-faint" : "text-ink"}`}
-                        >
-                          {t.title}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setFasesExpandidas((prev) => ({ ...prev, [grupo.clave]: !abierta }))
+                      }
+                      aria-expanded={abierta}
+                      className="flex w-full flex-wrap items-center justify-between gap-2 px-3.5 py-2 text-left transition hover:bg-raised/65"
+                    >
+                      <div className="flex items-center gap-2">
+                        <ChevronDown
+                          size={13}
+                          className={`text-faint transition-transform ${abierta ? "rotate-0" : "-rotate-90"}`}
+                        />
+                        <span className="text-xs font-semibold text-ink">{grupo.label}</span>
+                        <span className="font-mono text-[11px] text-muted">
+                          {grupo.hechas}/{grupo.total} ({grupo.porcentaje}%)
                         </span>
-                      </div>
-                      <div className="mt-1 flex items-center gap-1.5 flex-wrap text-[10px] font-mono">
-                        <span className="rounded border border-line bg-canvas px-1.5 py-0.5 text-muted">
-                          {t.columnaNombre}
-                        </span>
-                        <span className={`rounded border px-1.5 py-0.5 ${prio.clase}`}>{prio.label}</span>
-                        {t.repoSlug && (
-                          <span className="inline-flex items-center gap-0.5 rounded border border-accent/35 bg-accent-soft/40 px-1.5 py-0.5 text-accent">
-                            <GitBranch size={10} /> {t.repoSlug}
+                        {completa && (
+                          <span className="rounded-full border border-live/35 bg-live/10 px-2 py-0.5 font-mono text-[10px] text-live">
+                            Completa
                           </span>
                         )}
-                        {checklist.length > 0 && (
-                          <span className="inline-flex items-center gap-0.5 rounded border border-live/35 bg-live/10 px-1.5 py-0.5 text-live">
-                            <CheckSquare size={10} /> {subHechas}/{checklist.length}
-                          </span>
-                        )}
                       </div>
-                    </div>
+                      <span className="font-mono text-[10px] text-faint">
+                        {grupo.fechaMin && grupo.fechaMax
+                          ? `${grupo.fechaMin.slice(5)} → ${grupo.fechaMax.slice(5)}`
+                          : "Sin fechas"}
+                      </span>
+                    </button>
 
-                    <input
-                      type="date"
-                      value={fechaIso}
-                      disabled={guardandoFechaId === t.id}
-                      onChange={(e) => void actualizarFechaTarea(t.id, e.target.value || null)}
-                      className="rounded-lg border border-line bg-canvas px-2 py-1 font-mono text-[11px] text-ink focus:border-accent focus:outline-none"
-                    />
+                    {abierta && (
+                      <div className="grid gap-2 border-t border-line/70 p-2.5">
+                        {grupo.tareas.map((t) => {
+                          const prio = PRIORIDAD_META[t.prioridad ?? 1] ?? PRIORIDAD_META[1]!;
+                          const checklist = Array.isArray(t.checklist) ? t.checklist : [];
+                          const subHechas = checklist.filter((c) => c.hecha).length;
+                          const fechaIso = t.dueDate ? String(t.dueDate).slice(0, 10) : "";
+                          const ts = fechaIso ? new Date(`${fechaIso}T00:00:00Z`).getTime() : null;
+                          const offsetPct =
+                            ts !== null
+                              ? Math.max(0, Math.min(88, Math.round(((ts - ventanaGantt.min) / ventanaGantt.span) * 88)))
+                              : null;
 
-                    <div className="relative h-6 rounded-lg border border-line bg-canvas/70 overflow-hidden">
-                      {offsetPct !== null ? (
-                        <div
-                          className={`absolute top-1 bottom-1 rounded-md px-2 flex items-center font-mono text-[10px] text-white whitespace-nowrap ${
-                            t.esTerminal ? "bg-live/80" : "bg-accent"
-                          }`}
-                          style={{ left: `${offsetPct}%`, minWidth: "74px" }}
-                        >
-                          {fechaIso.slice(5)}
-                        </div>
-                      ) : (
-                        <span className="grid h-full place-items-center font-mono text-[10px] text-faint">
-                          Sin fecha objetivo
-                        </span>
-                      )}
-                    </div>
+                          return (
+                            <div
+                              key={t.id}
+                              className="grid items-center gap-3 rounded-xl border border-line bg-canvas/60 px-3 py-2 md:grid-cols-[minmax(0,1.4fr)_140px_minmax(0,1.2fr)]"
+                            >
+                              <div className="min-w-0">
+                                <span
+                                  className={`block text-xs font-medium ${t.esTerminal ? "line-through text-faint" : "text-ink"}`}
+                                >
+                                  {t.title}
+                                </span>
+                                <div className="mt-1 flex items-center gap-1.5 flex-wrap text-[10px] font-mono">
+                                  <span className="rounded border border-line bg-raised px-1.5 py-0.5 text-muted">
+                                    {t.columnaNombre}
+                                  </span>
+                                  <span className={`rounded border px-1.5 py-0.5 ${prio.clase}`}>{prio.label}</span>
+                                  {t.repoSlug && (
+                                    <span className="inline-flex items-center gap-0.5 rounded border border-accent/35 bg-accent-soft/40 px-1.5 py-0.5 text-accent">
+                                      <GitBranch size={10} /> {t.repoSlug}
+                                    </span>
+                                  )}
+                                  {checklist.length > 0 && (
+                                    <span className="inline-flex items-center gap-0.5 rounded border border-live/35 bg-live/10 px-1.5 py-0.5 text-live">
+                                      <CheckSquare size={10} /> {subHechas}/{checklist.length}
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+
+                              <input
+                                type="date"
+                                value={fechaIso}
+                                disabled={guardandoFechaId === t.id}
+                                onChange={(e) => void actualizarFechaTarea(t.id, e.target.value || null)}
+                                className="rounded-lg border border-line bg-canvas px-2 py-1 font-mono text-[11px] text-ink focus:border-accent focus:outline-none"
+                              />
+
+                              <div className="relative h-6 rounded-lg border border-line bg-raised/50 overflow-hidden">
+                                {offsetPct !== null ? (
+                                  <div
+                                    className={`absolute top-1 bottom-1 rounded-md px-2 flex items-center font-mono text-[10px] text-white whitespace-nowrap ${
+                                      t.esTerminal ? "bg-live/80" : "bg-accent"
+                                    }`}
+                                    style={{ left: `${offsetPct}%`, minWidth: "74px" }}
+                                  >
+                                    {fechaIso.slice(5)}
+                                  </div>
+                                ) : (
+                                  <span className="grid h-full place-items-center font-mono text-[10px] text-faint">
+                                    Sin fecha objetivo
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
                 );
               })}
