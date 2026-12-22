@@ -5,11 +5,13 @@ import {
   CircleAlert,
   CircleCheck,
   Database,
+  GitBranch,
   Loader2,
   Play,
   Table2,
   TriangleAlert,
 } from "lucide-react";
+import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Boton } from "@/components/ui/Boton";
@@ -19,7 +21,7 @@ import { Cargando, Fallo, Pagina } from "@/components/ui/Pagina";
 import { Chip, EstadoVacio, Rotulo, Tarjeta } from "@/components/ui/Superficies";
 import { AvisoCredencialGithub } from "@/components/conexiones/AvisoCredencial";
 import { useWorkspaceId } from "@/lib/workspace-context";
-import type { GithubRepo, ResultadoSQL, TablaDB, Workspace } from "@/lib/api";
+import type { GithubRepo, NodoArquitectura, ResultadoSQL, TablaDB, Workspace } from "@/lib/api";
 import { api, useMutacion, useRecurso } from "@/lib/datos";
 
 const PESTANAS = [
@@ -84,6 +86,14 @@ export default function BaseDeDatosPage() {
   const [pestana, setPestana] = useState<Pestana>("migraciones");
 
   const repos = useRecurso<{ repos: GithubRepo[] }>(`/workspaces/${workspaceId}/github/repos`);
+  const arquitectura = useRecurso<{ nodes: NodoArquitectura[] }>(`/workspaces/${workspaceId}/architecture`);
+  const vinculados = useRecurso<{
+    repos: Array<{ id: string; slug: string; name: string; role: string; activeBranch: string; defaultBranch: string }>;
+  }>(`/workspaces/${workspaceId}/linked-repos`);
+  const nodosDb = (arquitectura.datos?.nodes ?? []).filter((n) => n.kind === "base_datos");
+  const reposBackend = (vinculados.datos?.repos ?? []).filter(
+    (r) => r.role === "backend" || r.role === "fullstack" || r.slug.includes("backend"),
+  );
   const lista = repos.datos?.repos ?? [];
   const elegido = repoId || lista[0]?.id || "";
 
@@ -146,14 +156,80 @@ export default function BaseDeDatosPage() {
             </Fallo>
           )}
 
+          {nodosDb.length > 0 && (
+            <Tarjeta className="mb-5 p-4">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <Rotulo>Base de datos del proyecto (Arquitectura)</Rotulo>
+                  <p className="mt-0.5 text-xs text-faint">
+                    Motor y esquema registrados para este workspace.
+                  </p>
+                </div>
+                <Link
+                  href={`/app/w/${workspaceId}/cerebro`}
+                  className="presionable inline-flex items-center gap-1.5 rounded-lg border border-line bg-raised/60 px-2.5 py-1 text-xs text-muted hover:border-accent/50 hover:text-ink"
+                >
+                  Ver notas técnicas
+                </Link>
+              </div>
+              <div className="grid gap-2.5 sm:grid-cols-2">
+                {nodosDb.map((db) => (
+                  <div
+                    key={db.id}
+                    className="rounded-xl border border-line bg-canvas/55 p-3"
+                  >
+                    <div className="flex items-center gap-2">
+                      <Database size={14} className="shrink-0 text-accent" />
+                      <span className="text-sm font-semibold text-ink">{db.name}</span>
+                      <span className="ml-auto inline-flex items-center gap-1 rounded-full border border-live/35 bg-live/10 px-2 py-0.5 font-mono text-[10px] text-live">
+                        Activa
+                      </span>
+                    </div>
+                    {db.description && (
+                      <p className="mt-1.5 text-xs text-muted">{db.description}</p>
+                    )}
+                  </div>
+                ))}
+              </div>
+              {reposBackend.length > 0 && (
+                <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-line/70 pt-2.5 text-[11px]">
+                  <span className="text-faint">Repos con migraciones:</span>
+                  {reposBackend.map((r) => (
+                    <span
+                      key={r.id}
+                      className="inline-flex items-center gap-1 rounded-full border border-accent/35 bg-accent-soft/40 px-2.5 py-0.5 font-mono text-[10px] text-accent"
+                    >
+                      <GitBranch size={10} /> {r.name} ({r.activeBranch || r.defaultBranch})
+                    </span>
+                  ))}
+                </div>
+              )}
+            </Tarjeta>
+          )}
+
           {repos.cargando ? (
             <Cargando etiqueta="Cargando repositorios" />
           ) : lista.length === 0 ? (
-            <EstadoVacio
-              icono={<Database size={20} />}
-              titulo="No hay ningún repositorio conectado"
-              pista="Conecta uno en GitHub y aquí se leerán sus migraciones. No se ejecuta nada: se lee el texto."
-            />
+            nodosDb.length > 0 ? (
+              <Tarjeta className="p-4">
+                <p className="text-sm font-medium text-ink">
+                  Auditoría automática de archivos SQL (opcional)
+                </p>
+                <p className="mt-1 text-xs text-faint">
+                  Tu base de datos ya está registrada arriba. Si además quieres auditar automáticamente cada migración <code className="font-mono">.sql</code> directamente desde GitHub, vincula una cuenta OAuth o token en{" "}
+                  <Link href={`/app/w/${workspaceId}/github`} className="text-accent hover:underline">
+                    Código y despliegues
+                  </Link>
+                  .
+                </p>
+              </Tarjeta>
+            ) : (
+              <EstadoVacio
+                icono={<Database size={20} />}
+                titulo="No hay ningún repositorio conectado"
+                pista="Conecta uno en Código y despliegues y aquí se leerán sus migraciones. No se ejecuta nada: se lee el texto."
+              />
+            )
           ) : (
             <>
               <Criterio />

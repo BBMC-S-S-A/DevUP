@@ -38,13 +38,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
   return (
     <VoiceCallProvider>
       <SpotifyProvider>
-        <div className="devup-iris-reveal">
-          <ProveedorRiel>
-            <div key={pathname} className="devup-vista-enter">
-              {children}
-            </div>
-          </ProveedorRiel>
-        </div>
+        <ProveedorRiel>{children}</ProveedorRiel>
         <ActiveCallBar />
         {!pathname.endsWith("/dev") && <MusicaBar />}
       </SpotifyProvider>

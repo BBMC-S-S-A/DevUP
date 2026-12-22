@@ -262,35 +262,6 @@ export default function WorkspaceLayout({ children }: { children: ReactNode }) {
         <>
 
         <header className="filo-luz shrink-0 px-4 pb-3.5 pt-4">
-          {/* Con el riel puesto este enlace sobra: la vuelta a todas las
-              organizaciones está en su pie, y dos caminos al mismo sitio en la
-              misma pantalla es la duplicación que este armazón vino a quitar.
-              Sin riel —una sola organización, o móvil— sigue siendo la única
-              salida y se queda.
-
-              LLEVA A LA ORGANIZACIÓN Y NO A LA LISTA DE TODAS. Decía
-              «Workspaces» y saltaba a `/app/organizaciones`, que es subir dos
-              niveles de una vez: quien quiere salir de un espacio casi nunca
-              quiere salir también de la empresa. */}
-          {!hayRiel && (
-            <Link
-              href="/app/organizaciones"
-              className="presionable -ml-1 mb-3 inline-flex items-center gap-1.5 rounded-lg px-1 py-0.5
-                text-[11px] text-muted hover:text-accent-bright"
-            >
-              <ArrowLeft size={12} />
-              Organizaciones
-            </Link>
-          )}
-
-          {/* LA CABECERA ES EL SELECTOR. El riel son chapas de cuarenta
-              píxeles, y se reportó cuatro veces que no se podía cambiar de
-              organización con él. Sea cual sea el motivo exacto, la conclusión
-              es la misma: cambiar de contexto no puede depender de acertar en
-              una chapa pequeña. Aquí está donde el ojo ya está —esta cabecera
-              dice en qué espacio estás— con el nombre escrito y sitio para los
-              demás. El riel se queda: para quien lo usa es un clic, y las dos
-              cosas no se estorban. */}
           <SelectorDeEspacio espacioActual={workspaceId}>
             <span className="flex items-center gap-2.5">
               {/* La inicial en una chapa hace que dos workspaces con nombres

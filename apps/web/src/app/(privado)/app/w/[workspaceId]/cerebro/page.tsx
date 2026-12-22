@@ -25,9 +25,47 @@ import {
 } from "@/lib/api";
 import { invalidar, useRecurso } from "@/lib/datos";
 
-/** Renderizador SVG ligero (0 dependencias) para bloques Mermaid flowchart/graph.
- * Las flechas terminan en el borde exacto del rectángulo destino y las etiquetas soportan 2 líneas (\n / <br/>). */
-function MermaidSvgPreview({ codigo }: { codigo: string }) {
+/** Busca la nota PKM más parecida a un nodo de diagrama Mermaid (por slug o palabras clave). */
+function buscarNotaPorEtiqueta(etiqueta: string, notas: NotaResumenPkm[]): NotaResumenPkm | null {
+  const norm = (s: string) =>
+    s
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .replace(/[^a-z0-9\s]+/g, " ")
+      .trim();
+  const limpio = norm(etiqueta);
+  if (!limpio) return null;
+  const palabras = limpio.split(/\s+/).filter((p) => p.length >= 3);
+  let mejor: { nota: NotaResumenPkm; score: number } | null = null;
+  for (const n of notas) {
+    const t = norm(`${n.title} ${n.slug}`);
+    let score = 0;
+    if (t.includes(limpio)) score += 10;
+    for (const p of palabras) {
+      if (t.includes(p)) score += 2;
+    }
+    if (score > 0 && (!mejor || score > mejor.score)) {
+      mejor = { nota: n, score };
+    }
+  }
+  return mejor && mejor.score >= 4 ? mejor.nota : null;
+}
+
+/** Renderizador SVG interactivo (0 dependencias) para bloques Mermaid flowchart/graph.
+ * Cada nodo es clickeable: muestra sus conexiones y permite abrir o crear su nota en el Cerebro. */
+function MermaidSvgPreview({
+  codigo,
+  notas,
+  onAbrirNota,
+  onCrearNotaDesdeNodo,
+}: {
+  codigo: string;
+  notas: NotaResumenPkm[];
+  onAbrirNota: (slug: string, repoSlug?: string) => void;
+  onCrearNotaDesdeNodo: (titulo: string, conexiones: string[]) => void;
+}) {
+  const [nodoActivoId, setNodoActivoId] = useState<string | null>(null);
   const { nodos, aristas } = useMemo(() => {
     const nodosMap = new Map<string, string>();
     const edges: Array<{ de: string; a: string; etq: string }> = [];
@@ -128,10 +166,26 @@ function MermaidSvgPreview({ codigo }: { codigo: string }) {
     return [unica.slice(0, 24), unica.slice(24, 49) + (unica.length > 49 ? "…" : "")];
   };
 
+  const nodoActivo = nodoActivoId ? nodos.find(([id]) => id === nodoActivoId) ?? null : null;
+  const conexionesEntrantes = nodoActivoId
+    ? aristas
+        .filter((e) => e.a === nodoActivoId)
+        .map((e) => nodos.find(([id]) => id === e.de)?.[1] ?? e.de)
+    : [];
+  const conexionesSalientes = nodoActivoId
+    ? aristas
+        .filter((e) => e.de === nodoActivoId)
+        .map((e) => nodos.find(([id]) => id === e.a)?.[1] ?? e.a)
+    : [];
+  const notaRelacionada = nodoActivo ? buscarNotaPorEtiqueta(nodoActivo[1], notas) : null;
+
   return (
     <div className="my-3 rounded-xl border border-accent/25 bg-canvas/70 p-3">
-      <div className="mb-2 flex items-center justify-between">
-        <Rotulo className="text-accent">Diagrama Mermaid</Rotulo>
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <Rotulo className="text-accent">Diagrama interactivo</Rotulo>
+          <span className="text-[11px] text-faint">Haz clic en cualquier nodo para inspeccionarlo</span>
+        </div>
         <span className="font-mono text-[10px] text-faint">
           {nodos.length} nodos · {aristas.length} enlaces
         </span>
@@ -143,37 +197,6 @@ function MermaidSvgPreview({ codigo }: { codigo: string }) {
               <polygon points="0 0, 8 3.5, 0 7" fill="var(--c-accent)" />
             </marker>
           </defs>
-          {nodos.map(([id, label]) => {
-            const p = pos.get(id)!;
-            const [l1, l2] = partirLineas(label);
-            return (
-              <g key={id} transform={`translate(${p.x},${p.y})`}>
-                <rect
-                  width={BOX_W}
-                  height={BOX_H}
-                  rx="10"
-                  fill="var(--c-raised)"
-                  stroke="var(--c-line-strong)"
-                  strokeWidth="1.2"
-                />
-                <text
-                  x={BOX_W / 2}
-                  y={l2 ? 22 : 31}
-                  textAnchor="middle"
-                  fill="var(--c-ink)"
-                  fontSize="11"
-                  fontWeight="500"
-                >
-                  <tspan x={BOX_W / 2}>{l1}</tspan>
-                  {l2 && (
-                    <tspan x={BOX_W / 2} dy="15" fill="var(--c-muted)" fontSize="10" fontWeight="400">
-                      {l2}
-                    </tspan>
-                  )}
-                </text>
-              </g>
-            );
-          })}
           {aristas.map((e, i) => {
             const p1 = pos.get(e.de);
             const p2 = pos.get(e.a);
@@ -186,16 +209,17 @@ function MermaidSvgPreview({ codigo }: { codigo: string }) {
             );
             const mx = (seg.x1 + seg.x2) / 2;
             const my = (seg.y1 + seg.y2) / 2;
+            const resaltada = !nodoActivoId || e.de === nodoActivoId || e.a === nodoActivoId;
             return (
-              <g key={i}>
+              <g key={i} style={{ opacity: resaltada ? 1 : 0.22, transition: "opacity 160ms ease" }}>
                 <line
                   x1={seg.x1}
                   y1={seg.y1}
                   x2={seg.x2}
                   y2={seg.y2}
                   stroke="var(--c-accent)"
-                  strokeOpacity="0.8"
-                  strokeWidth="1.5"
+                  strokeOpacity={resaltada ? 0.85 : 0.35}
+                  strokeWidth={nodoActivoId && resaltada ? 2 : 1.5}
                   markerEnd="url(#mmd-arrow)"
                 />
                 {e.etq && (
@@ -217,8 +241,119 @@ function MermaidSvgPreview({ codigo }: { codigo: string }) {
               </g>
             );
           })}
+          {nodos.map(([id, label]) => {
+            const p = pos.get(id)!;
+            const [l1, l2] = partirLineas(label);
+            const seleccionado = nodoActivoId === id;
+            const conectado =
+              !nodoActivoId ||
+              seleccionado ||
+              aristas.some((e) => (e.de === nodoActivoId && e.a === id) || (e.a === nodoActivoId && e.de === id));
+            const tieneNota = Boolean(buscarNotaPorEtiqueta(label, notas));
+            return (
+              <g
+                key={id}
+                transform={`translate(${p.x},${p.y})`}
+                onClick={() => setNodoActivoId(seleccionado ? null : id)}
+                className="cursor-pointer"
+                style={{ opacity: conectado ? 1 : 0.35, transition: "opacity 160ms ease" }}
+              >
+                <rect
+                  width={BOX_W}
+                  height={BOX_H}
+                  rx="10"
+                  fill={seleccionado ? "var(--c-accent-soft)" : "var(--c-raised)"}
+                  stroke={seleccionado ? "var(--c-accent)" : "var(--c-line-strong)"}
+                  strokeWidth={seleccionado ? 2 : 1.2}
+                />
+                {tieneNota && (
+                  <circle
+                    cx={BOX_W - 10}
+                    cy={10}
+                    r="3.2"
+                    fill="var(--c-live)"
+                  />
+                )}
+                <text
+                  x={BOX_W / 2}
+                  y={l2 ? 22 : 31}
+                  textAnchor="middle"
+                  fill="var(--c-ink)"
+                  fontSize="11"
+                  fontWeight="500"
+                >
+                  <tspan x={BOX_W / 2}>{l1}</tspan>
+                  {l2 && (
+                    <tspan x={BOX_W / 2} dy="15" fill="var(--c-muted)" fontSize="10" fontWeight="400">
+                      {l2}
+                    </tspan>
+                  )}
+                </text>
+              </g>
+            );
+          })}
         </svg>
       </div>
+
+      {nodoActivo && (
+        <div className="mt-3 flex flex-wrap items-start justify-between gap-3 rounded-xl border border-accent/35 bg-raised/70 p-3 text-xs">
+          <div className="min-w-0 flex-1 space-y-1">
+            <div className="flex items-center gap-2">
+              <span className="font-semibold text-ink">
+                {nodoActivo[1].replace(/\n/g, " · ")}
+              </span>
+              {notaRelacionada && (
+                <span className="rounded-full border border-live/35 bg-live/10 px-2 py-0.5 font-mono text-[10px] text-live">
+                  Documentado
+                </span>
+              )}
+            </div>
+            <div className="flex flex-wrap gap-3 text-[11px] text-muted">
+              {conexionesEntrantes.length > 0 && (
+                <span>
+                  <strong className="text-faint">Recibe de:</strong>{" "}
+                  {conexionesEntrantes.map((c) => c.split("\n")[0]).join(", ")}
+                </span>
+              )}
+              {conexionesSalientes.length > 0 && (
+                <span>
+                  <strong className="text-faint">Conecta con:</strong>{" "}
+                  {conexionesSalientes.map((c) => c.split("\n")[0]).join(", ")}
+                </span>
+              )}
+            </div>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-1.5">
+            {notaRelacionada ? (
+              <Boton
+                tamano="sm"
+                variante="primario"
+                onClick={() => onAbrirNota(notaRelacionada.slug, notaRelacionada.repoSlug)}
+              >
+                Abrir nota relacionada
+              </Boton>
+            ) : (
+              <Boton
+                tamano="sm"
+                variante="secundario"
+                icono={<Plus size={12} />}
+                onClick={() =>
+                  onCrearNotaDesdeNodo(
+                    nodoActivo[1].split("\n")[0] || nodoActivo[0],
+                    [...conexionesEntrantes, ...conexionesSalientes].map((c) => c.split("\n")[0] || c),
+                  )
+                }
+              >
+                Documentar módulo
+              </Boton>
+            )}
+            <BotonIcono etiqueta="Cerrar inspección" className="size-7" onClick={() => setNodoActivoId(null)}>
+              <X size={12} />
+            </BotonIcono>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -226,10 +361,14 @@ function MermaidSvgPreview({ codigo }: { codigo: string }) {
 /** Renderizador Markdown completo (sin dependencias): títulos, listas, citas, tablas, **negrita**, *cursiva*, `código`, [[wikilinks]] y Mermaid SVG. */
 function MarkdownConWikilinks({
   contenido,
+  notas,
   onAbrirLink,
+  onCrearNotaDesdeNodo,
 }: {
   contenido: string;
-  onAbrirLink: (destino: string) => void;
+  notas: NotaResumenPkm[];
+  onAbrirLink: (destino: string, repoSlug?: string) => void;
+  onCrearNotaDesdeNodo: (titulo: string, conexiones: string[]) => void;
 }) {
   const bloques = useMemo(() => {
     const out: Array<{ tipo: "texto" | "mermaid" | "codigo"; contenido: string; lang?: string }> = [];
@@ -441,7 +580,17 @@ function MarkdownConWikilinks({
   return (
     <div className="space-y-2 text-sm leading-relaxed text-ink">
       {bloques.map((b, idx) => {
-        if (b.tipo === "mermaid") return <MermaidSvgPreview key={idx} codigo={b.contenido} />;
+        if (b.tipo === "mermaid") {
+          return (
+            <MermaidSvgPreview
+              key={idx}
+              codigo={b.contenido}
+              notas={notas}
+              onAbrirNota={onAbrirLink}
+              onCrearNotaDesdeNodo={onCrearNotaDesdeNodo}
+            />
+          );
+        }
         if (b.tipo === "codigo") {
           return (
             <pre
@@ -468,6 +617,7 @@ export default function CerebroPage() {
   const recurso = useRecurso<{ notes: NotaResumenPkm[]; grafo: GrafoNotasPkm }>(claveNotas);
 
   const [vista, setVista] = useState<"documento" | "grafo">("documento");
+  const [nodoHoverGrafo, setNodoHoverGrafo] = useState<string | null>(null);
   const [busqueda, setBusqueda] = useState("");
   const [repoFiltro, setRepoFiltro] = useState("");
   const [repoSubida, setRepoSubida] = useState("");
@@ -501,7 +651,7 @@ export default function CerebroPage() {
     });
   }, [notas, busqueda, repoFiltro]);
 
-  async function abrirNota(slug: string, repoSlug?: string) {
+  async function abrirNota(slug: string, repoSlug?: string, mantenerGrafo = false) {
     setEditando(false);
     const qs = repoSlug !== undefined ? `?repoSlug=${encodeURIComponent(repoSlug)}` : "";
     try {
@@ -511,7 +661,7 @@ export default function CerebroPage() {
       setSeleccionada(note);
       setTituloEdit(note.title);
       setContenidoEdit(note.contentMd);
-      setVista("documento");
+      if (!mantenerGrafo) setVista("documento");
     } catch {
       // Si el wikilink apunta a una nota fantasma, ofrecer crearla
       const slugLimpio = slug
@@ -535,6 +685,39 @@ export default function CerebroPage() {
       setEditando(true);
       setVista("documento");
     }
+  }
+
+  function crearNotaDesdeNodo(titulo: string, conexiones: string[]) {
+    const slugLimpio = titulo
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .replace(/[^a-z0-9/_-]+/g, "-")
+      .replace(/^-+|-+$/g, "");
+    const plantilla = [
+      `# ${titulo}`,
+      "",
+      "## Qué hace este módulo",
+      "Describe aquí el propósito, arquitectura y decisiones clave.",
+      "",
+      ...(conexiones.length > 0
+        ? ["## Conexiones en la arquitectura", ...conexiones.map((c) => `- [[${c}]]`), ""]
+        : []),
+    ].join("\n");
+    setSeleccionada({
+      id: "",
+      repoSlug: seleccionada?.repoSlug || repoSubida.trim() || repoFiltro,
+      slug: slugLimpio || `modulo-${Date.now().toString(36)}`,
+      title: titulo,
+      contentMd: plantilla,
+      links: [],
+      sha256: "",
+      updatedAt: new Date().toISOString(),
+    });
+    setTituloEdit(titulo);
+    setContenidoEdit(plantilla);
+    setEditando(true);
+    setVista("documento");
   }
 
   useEffect(() => {
@@ -800,71 +983,121 @@ export default function CerebroPage() {
           </div>
         </Tarjeta>
 
-        {/* Visor / Editor o Grafo */}
+        {/* Visor / Editor o Red Neuronal */}
         {vista === "grafo" ? (
-          <Tarjeta className="p-4">
-            <div className="mb-3 flex items-center justify-between">
-              <div>
-                <h2 className="text-sm font-semibold">Grafo de conocimiento del workspace</h2>
-                <p className="text-xs text-faint">
-                  Haz clic en cualquier nodo para abrir la nota (los punteados son enlaces aún sin crear).
-                </p>
+          <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_340px] items-start">
+            <Tarjeta className="p-4">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-sm font-semibold">Red neuronal del conocimiento (estilo Obsidian)</h2>
+                  <p className="text-xs text-faint">
+                    Pasa el ratón para ver conexiones · haz clic en un nodo para leer su nota al instante a la derecha.
+                  </p>
+                </div>
+                <span className="font-mono text-xs text-muted">
+                  {grafo.nodos.length} nodos · {grafo.aristas.length} enlaces
+                </span>
               </div>
-              <span className="font-mono text-xs text-muted">
-                {grafo.nodos.length} nodos · {grafo.aristas.length} aristas
-              </span>
-            </div>
-            <div className="overflow-auto rounded-xl border border-line bg-canvas/60">
-              <svg width="680" height="440" className="mx-auto block">
-                {grafo.aristas.map((a, i) => {
-                  const p1 = layoutGrafo.get(a.origen);
-                  const p2 = layoutGrafo.get(a.destino);
-                  if (!p1 || !p2) return null;
-                  return (
-                    <line
-                      key={i}
-                      x1={p1.x}
-                      y1={p1.y}
-                      x2={p2.x}
-                      y2={p2.y}
-                      stroke="var(--c-accent)"
-                      strokeOpacity="0.4"
-                      strokeWidth="1.4"
-                    />
-                  );
-                })}
-                {grafo.nodos.map((n) => {
-                  const p = layoutGrafo.get(n.id);
-                  if (!p) return null;
-                  return (
-                    <g
-                      key={n.id}
-                      transform={`translate(${p.x},${p.y})`}
-                      className="cursor-pointer"
-                      onClick={() => void abrirNota(n.slug, n.repoSlug || undefined)}
-                    >
-                      <circle
-                        r={Math.min(20, 10 + n.conexiones * 2)}
-                        fill={n.fantasma ? "var(--c-canvas)" : "var(--c-accent)"}
-                        fillOpacity={n.fantasma ? 1 : 0.85}
-                        stroke={n.fantasma ? "var(--c-muted)" : "var(--c-ink)"}
-                        strokeDasharray={n.fantasma ? "3 3" : undefined}
-                        strokeWidth="1.5"
+              <div className="overflow-auto rounded-xl border border-line bg-canvas/60">
+                <svg width="680" height="440" className="mx-auto block">
+                  {grafo.aristas.map((a, i) => {
+                    const p1 = layoutGrafo.get(a.origen);
+                    const p2 = layoutGrafo.get(a.destino);
+                    if (!p1 || !p2) return null;
+                    const foco = nodoHoverGrafo;
+                    const activa = !foco || a.origen === foco || a.destino === foco;
+                    return (
+                      <line
+                        key={i}
+                        x1={p1.x}
+                        y1={p1.y}
+                        x2={p2.x}
+                        y2={p2.y}
+                        stroke="var(--c-accent)"
+                        strokeOpacity={foco ? (activa ? 0.85 : 0.1) : 0.45}
+                        strokeWidth={foco && activa ? 2 : 1.3}
+                        style={{ transition: "stroke-opacity 150ms ease" }}
                       />
-                      <text
-                        y={Math.min(20, 10 + n.conexiones * 2) + 14}
-                        textAnchor="middle"
-                        fill="var(--c-ink)"
-                        fontSize="10"
+                    );
+                  })}
+                  {grafo.nodos.map((n) => {
+                    const p = layoutGrafo.get(n.id);
+                    if (!p) return null;
+                    const foco = nodoHoverGrafo;
+                    const conectado =
+                      !foco ||
+                      n.id === foco ||
+                      grafo.aristas.some((a) => (a.origen === foco && a.destino === n.id) || (a.destino === foco && a.origen === n.id));
+                    const esSeleccionada = seleccionada?.slug === n.slug;
+                    const radio = Math.min(20, 10 + n.conexiones * 2);
+                    return (
+                      <g
+                        key={n.id}
+                        transform={`translate(${p.x},${p.y})`}
+                        className="cursor-pointer"
+                        style={{ opacity: conectado ? 1 : 0.25, transition: "opacity 150ms ease" }}
+                        onMouseEnter={() => setNodoHoverGrafo(n.id)}
+                        onMouseLeave={() => setNodoHoverGrafo(null)}
+                        onClick={() => void abrirNota(n.slug, n.repoSlug || undefined, true)}
                       >
-                        {n.title.length > 22 ? `${n.title.slice(0, 21)}…` : n.title}
-                      </text>
-                    </g>
-                  );
-                })}
-              </svg>
-            </div>
-          </Tarjeta>
+                        <circle
+                          r={radio}
+                          fill={n.fantasma ? "var(--c-canvas)" : esSeleccionada ? "var(--c-live)" : "var(--c-accent)"}
+                          fillOpacity={n.fantasma ? 1 : 0.88}
+                          stroke={esSeleccionada ? "var(--c-ink)" : n.fantasma ? "var(--c-muted)" : "var(--c-ink)"}
+                          strokeDasharray={n.fantasma ? "3 3" : undefined}
+                          strokeWidth={esSeleccionada ? 2.4 : 1.4}
+                        />
+                        <text
+                          y={radio + 14}
+                          textAnchor="middle"
+                          fill="var(--c-ink)"
+                          fontSize="10"
+                          fontWeight={esSeleccionada ? "600" : "400"}
+                        >
+                          {n.title.length > 22 ? `${n.title.slice(0, 21)}…` : n.title}
+                        </text>
+                      </g>
+                    );
+                  })}
+                </svg>
+              </div>
+            </Tarjeta>
+
+            <Tarjeta className="p-4 grid gap-3">
+              {seleccionada ? (
+                <>
+                  <div className="flex items-start justify-between gap-2 border-b border-line pb-2.5">
+                    <div className="min-w-0">
+                      <h3 className="truncate text-sm font-semibold text-ink">{seleccionada.title}</h3>
+                      <span className="font-mono text-[10px] text-faint">
+                        {seleccionada.slug}.md · {seleccionada.links.length} enlace(s)
+                      </span>
+                    </div>
+                    <Boton
+                      tamano="sm"
+                      variante="secundario"
+                      onClick={() => setVista("documento")}
+                    >
+                      Abrir completa
+                    </Boton>
+                  </div>
+                  <div className="max-h-[360px] overflow-y-auto pr-1 text-xs">
+                    <MarkdownConWikilinks
+                      contenido={seleccionada.contentMd}
+                      notas={notas}
+                      onAbrirLink={(dest, repo) => void abrirNota(dest, repo, true)}
+                      onCrearNotaDesdeNodo={crearNotaDesdeNodo}
+                    />
+                  </div>
+                </>
+              ) : (
+                <p className="py-10 text-center text-xs text-faint">
+                  Haz clic en cualquier nodo del grafo para previsualizar su contenido aquí.
+                </p>
+              )}
+            </Tarjeta>
+          </div>
         ) : seleccionada ? (
           <Tarjeta className="p-5 grid gap-4">
             <div className="flex flex-wrap items-start justify-between gap-2 border-b border-line pb-3">
@@ -924,10 +1157,40 @@ export default function CerebroPage() {
                 />
               </div>
             ) : (
-              <MarkdownConWikilinks
-                contenido={seleccionada.contentMd}
-                onAbrirLink={(dest) => void abrirNota(dest)}
-              />
+              <>
+                <MarkdownConWikilinks
+                  contenido={seleccionada.contentMd}
+                  notas={notas}
+                  onAbrirLink={(dest, repo) => void abrirNota(dest, repo)}
+                  onCrearNotaDesdeNodo={crearNotaDesdeNodo}
+                />
+                {(() => {
+                  const entrantes = notas.filter(
+                    (n) =>
+                      n.slug !== seleccionada.slug &&
+                      n.links.some((l) => l.toLowerCase() === seleccionada.slug.toLowerCase()),
+                  );
+                  if (entrantes.length === 0) return null;
+                  return (
+                    <div className="mt-2 border-t border-line pt-3">
+                      <Rotulo className="mb-2">Mencionada desde ({entrantes.length})</Rotulo>
+                      <div className="flex flex-wrap gap-1.5">
+                        {entrantes.map((n) => (
+                          <button
+                            key={n.id}
+                            type="button"
+                            onClick={() => void abrirNota(n.slug, n.repoSlug)}
+                            className="presionable inline-flex items-center gap-1.5 rounded-lg border border-line bg-raised/60 px-2.5 py-1 text-xs text-ink hover:border-accent/50"
+                          >
+                            <FileText size={11} className="text-accent" />
+                            {n.title}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })()}
+              </>
             )}
           </Tarjeta>
         ) : (

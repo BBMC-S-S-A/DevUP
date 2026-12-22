@@ -4,20 +4,24 @@ import {
   ArrowLeft,
   CheckCircle2,
   CircleDot,
+  Database,
   ExternalLink,
   GitBranch,
   GitCommitHorizontal,
   GitPullRequest,
   Github,
+  HardDrive,
   KeyRound,
   Loader2,
   Plus,
   RefreshCw,
+  Server,
   Trash2,
   TriangleAlert,
   Unplug,
   XCircle,
 } from "lucide-react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -30,6 +34,7 @@ import {
   ApiError,
   type Connection,
   type GithubRepo,
+  type NodoArquitectura,
   type RepoDisponible,
   type SignupPolicy,
   api,
@@ -97,6 +102,7 @@ export default function GithubPage() {
   const [connection, setConnection] = useState<Connection | null | undefined>(undefined);
   const [repos, setRepos] = useState<GithubRepo[]>([]);
   const [linkedRepos, setLinkedRepos] = useState<RepoVinculado[]>([]);
+  const [nodosInfra, setNodosInfra] = useState<NodoArquitectura[]>([]);
   const [repoCommitsActivo, setRepoCommitsActivo] = useState<string | null>(null);
   const [commitsRepo, setCommitsRepo] = useState<CommitsRepo | null>(null);
   const [cargandoCommits, setCargandoCommits] = useState(false);
@@ -114,16 +120,20 @@ export default function GithubPage() {
 
   const load = useCallback(async () => {
     try {
-      const [{ connections }, { repos }, linked] = await Promise.all([
+      const [{ connections }, { repos }, linked, arch] = await Promise.all([
         api.get<{ connections: Connection[] }>(`/workspaces/${workspaceId}/connections`),
         api.get<{ repos: GithubRepo[] }>(`/workspaces/${workspaceId}/github/repos`),
         api
           .get<{ repos: RepoVinculado[] }>(`/workspaces/${workspaceId}/linked-repos`)
           .catch(() => ({ repos: [] as RepoVinculado[] })),
+        api
+          .get<{ nodes: NodoArquitectura[] }>(`/workspaces/${workspaceId}/architecture`)
+          .catch(() => ({ nodes: [] as NodoArquitectura[] })),
       ]);
       setConnection(connections.find((c) => c.provider === "github") ?? null);
       setRepos(repos);
       setLinkedRepos(linked.repos);
+      setNodosInfra(arch.nodes);
     } catch (caught) {
       setError(caught instanceof ApiError ? caught.message : "no se pudo cargar");
     }
@@ -228,8 +238,8 @@ export default function GithubPage() {
 
   return (
     <Pagina
-      titulo="GitHub"
-      rotulo="Conector · telemetría de repositorios"
+      titulo="Código y despliegues"
+      rotulo="Servidores, ramas de producción y desarrollo, y repositorios"
       icono={<Github size={20} />}
       ancho="trabajo"
       acciones={
@@ -302,11 +312,67 @@ export default function GithubPage() {
               </Tarjeta>
             )}
 
+            {nodosInfra.length > 0 && (
+              <Tarjeta className="devup-entrada mb-5 p-4">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <Rotulo>Servidores, runtime y servicios del proyecto</Rotulo>
+                    <p className="mt-0.5 text-xs text-faint">
+                      Infraestructura real declarada en la arquitectura del workspace (cPanel, PHP, Node.js, MySQL y almacenamiento).
+                    </p>
+                  </div>
+                  <Link
+                    href={`/app/w/${workspaceId}/infraestructura`}
+                    className="presionable inline-flex items-center gap-1.5 rounded-lg border border-line bg-raised/60 px-2.5 py-1.5 text-xs text-muted hover:border-accent/50 hover:text-ink"
+                  >
+                    Editar arquitectura
+                  </Link>
+                </div>
+
+                <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                  {nodosInfra
+                    .filter((n) => n.kind === "servicio" || n.kind === "base_datos" || n.kind === "almacenamiento")
+                    .slice(0, 6)
+                    .map((nodo) => {
+                      const Icono =
+                        nodo.kind === "base_datos"
+                          ? Database
+                          : nodo.kind === "almacenamiento"
+                            ? HardDrive
+                            : Server;
+                      return (
+                        <div
+                          key={nodo.id}
+                          className="flex items-start gap-2.5 rounded-xl border border-line bg-canvas/55 p-3"
+                        >
+                          <span className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-lg border border-line bg-raised/70 text-accent">
+                            <Icono size={13} />
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5">
+                              <span className="truncate text-xs font-semibold text-ink">
+                                {nodo.name}
+                              </span>
+                              <span className="size-1.5 shrink-0 rounded-full bg-live" title="Activo en arquitectura" />
+                            </div>
+                            {nodo.description && (
+                              <p className="mt-0.5 truncate font-mono text-[10px] text-muted">
+                                {nodo.description}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                </div>
+              </Tarjeta>
+            )}
+
             {linkedRepos.length > 0 && (
               <Tarjeta className="devup-entrada mb-5 p-4">
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <Rotulo>Repositorios sincronizados (Auto-Sync / Desktop)</Rotulo>
+                    <Rotulo>Repositorios y estado de ramas (Producción vs Desarrollo)</Rotulo>
                     <p className="mt-0.5 text-xs text-faint">
                       Sincronizan automáticamente PLAN.md, arquitectura y notas PKM hacia este workspace.
                     </p>
@@ -315,13 +381,14 @@ export default function GithubPage() {
                     href={`/app/w/${workspaceId}/dev`}
                     className="presionable inline-flex items-center gap-1.5 rounded-lg border border-line bg-raised/60 px-2.5 py-1.5 text-xs text-ink hover:border-accent/50"
                   >
-                    Abrir Entorno Dev
+                    Abrir Zona Dev
                   </a>
                 </div>
 
                 <div className="grid gap-2.5 sm:grid-cols-2">
                   {linkedRepos.map((r) => {
                     const activo = repoCommitsActivo === r.slug;
+                    const mismaRama = !r.activeBranch || r.activeBranch === r.defaultBranch;
                     return (
                       <div
                         key={r.id}
@@ -337,13 +404,19 @@ export default function GithubPage() {
                                 {r.role}
                               </span>
                             </div>
-                            <div className="mt-1 flex flex-wrap items-center gap-2 font-mono text-[11px] text-faint">
-                              <span className="inline-flex items-center gap-1">
-                                <GitBranch size={11} className="text-accent" />
-                                {r.activeBranch}
+                            <div className="mt-1.5 flex flex-wrap items-center gap-1.5 font-mono text-[10px]">
+                              <span className="inline-flex items-center gap-1 rounded-full border border-live/35 bg-live/10 px-2 py-0.5 text-live">
+                                <span className="size-1.5 rounded-full bg-live" />
+                                Producción: {r.defaultBranch || "main"}
                               </span>
+                              {!mismaRama && (
+                                <span className="inline-flex items-center gap-1 rounded-full border border-accent/35 bg-accent-soft/45 px-2 py-0.5 text-accent">
+                                  <GitBranch size={9} />
+                                  Desarrollo: {r.activeBranch}
+                                </span>
+                              )}
                               {r.lastSyncedAt && (
-                                <span>
+                                <span className="text-faint">
                                   · sync {new Date(r.lastSyncedAt).toLocaleDateString("es", { day: "numeric", month: "short" })}
                                 </span>
                               )}

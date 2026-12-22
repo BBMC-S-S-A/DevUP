@@ -46,7 +46,7 @@ export function resolverGrupoModulo(
       titulo: "Código y Dev",
       rutas: [`${base}/github`, `${base}/repositorios`, `${base}/base-de-datos`, `${base}/dev`],
       pestanas: [
-        { href: `${base}/github`, label: "Repositorios y GitHub" },
+        { href: `${base}/github`, label: "Código y despliegues" },
         ...(conReposAlojados ? [{ href: `${base}/repositorios`, label: "Repos alojados" }] : []),
         { href: `${base}/base-de-datos`, label: "Base de datos" },
         { href: `${base}/dev`, label: "Zona Dev", duro: true },
@@ -107,18 +107,21 @@ export function SubNavegacionModulo({
   if (!grupo || grupo.pestanas.length < 2) return null;
 
   return (
-    <div className="sticky top-0 z-20 border-b border-line/70 bg-canvas/80 backdrop-blur-md">
-      <div className="mx-auto flex max-w-6xl items-center gap-2 overflow-x-auto px-6 py-2.5">
-        <span className="mr-1 shrink-0 font-display text-[11px] font-semibold uppercase tracking-wider text-faint">
+    <div className="sticky top-0 z-20 border-b border-line/60 bg-canvas/90 backdrop-blur-xl">
+      <div className="mx-auto flex max-w-[90rem] items-center justify-between gap-3 overflow-x-auto px-8 py-2.5">
+        <span className="shrink-0 text-xs font-medium tracking-tight text-muted">
           {grupo.titulo}
         </span>
-        <nav aria-label={`Vistas de ${grupo.titulo}`} className="flex items-center gap-1">
+        <nav
+          aria-label={`Vistas de ${grupo.titulo}`}
+          className="inline-flex items-center gap-0.5 rounded-full border border-line/80 bg-raised/70 p-0.5"
+        >
           {grupo.pestanas.map((p) => {
             const activa = pathname === p.href || pathname.startsWith(`${p.href}/`);
-            const cls = `presionable shrink-0 rounded-full border px-3 py-1 text-xs transition-colors ${
+            const cls = `presionable shrink-0 rounded-full px-3.5 py-1 text-xs transition-all ${
               activa
-                ? "border-accent/50 bg-accent-soft/70 font-semibold text-accent-bright"
-                : "border-transparent text-muted hover:border-line hover:bg-raised/60 hover:text-ink"
+                ? "bg-accent font-medium text-white shadow-sm"
+                : "text-muted hover:text-ink"
             }`;
             if (p.duro) {
               return (

@@ -111,7 +111,7 @@ export function Armazon({
         // En móvil sigue a ras y cuadrada, y no es una excepción sin más: ahí
         // es un cajón que entra desde el canto de la pantalla, y un cajón con
         // margen se lee como una tarjeta que salió mal.
-        className={`cristal fixed inset-y-0 left-0 z-50 flex w-64 flex-col rounded-none
+        className={`cristal fixed inset-y-0 left-0 z-50 flex w-64 flex-col overflow-hidden rounded-none
           transition-transform duration-300 md:z-30 md:translate-x-0
           md:inset-y-3 md:w-60 md:rounded-2xl
           ${hayRiel ? "md:left-[4.25rem] md:rounded-l-none" : "md:left-3"}
